@@ -154,4 +154,23 @@ body:not(.rec) .chip{flex:none}
 body:not(.rec) .tabrow{display:flex;gap:0 4px;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;min-width:0}
 body:not(.rec) .tab{white-space:nowrap;flex:none}
 body:not(.rec) .res b{color:var(--ink)}
+body:not(.rec) .pmapwrap{padding-top:4px;padding-bottom:8px}
+body:not(.rec) .pmap{height:min(48vh,420px);min-height:280px;border-radius:18px;overflow:hidden;background:var(--surface);z-index:0}
+body:not(.rec) .pin{width:48px;height:48px;border-radius:12px;flex:none;display:grid;place-items:center;font-weight:700;font-size:18px;background:color-mix(in srgb,var(--c) 22%,var(--bg));color:color-mix(in srgb,var(--c) 75%,var(--ink))}
+body:not(.rec) .res .pin{width:40px;height:40px;font-size:15px}
+body:not(.rec) .visits{list-style:none;margin:6px 0;padding:0;display:grid;gap:0}
+body:not(.rec) .visits li{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--ink);font-weight:400}
+body:not(.rec) .visits li .linkbtn{margin-left:auto}
+body:not(.rec) .visitadd{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;margin-top:6px}
+body:not(.rec) .visitadd input{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)}
+body:not(.rec) .visitadd button{min-height:40px}
+body:not(.rec) .covrow a.covup{text-decoration:none}
+body:not(.rec) .popbtn{min-height:32px;padding:0 12px;margin-top:6px;font-size:13px}
+body:not(.rec) .leaflet-container{font:inherit}
+body:not(.rec) .leaflet-popup-content-wrapper,body:not(.rec) .leaflet-popup-tip{background:var(--bg);color:var(--ink)}
+body:not(.rec) .leaflet-popup-content{margin:12px 14px;font-size:14px;line-height:1.4}
+@media(max-width:600px){body:not(.rec) .visitadd{grid-template-columns:1fr 1fr}
+body:not(.rec) .visitadd button{grid-column:1/-1}
+}
+body:not(.rec) #pNote:not([hidden]){display:block}
 

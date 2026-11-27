@@ -15,6 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="recipes.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <meta name="color-scheme" content="light dark">
 <style>html{background:#fff}@media(prefers-color-scheme:dark){html{background:#121214}}</style>
 </head>
@@ -42,7 +43,7 @@
 
 <div id="appView" hidden>
 <header class="band">
-  <nav class="appnav"><a href="#shelf" aria-current="page">Shelf</a><a href="#recipes">Recipes</a></nav>
+  <nav class="appnav"><a href="#shelf" aria-current="page">Shelf</a><a href="#recipes">Recipes</a><a href="#places">Places</a></nav>
   <div class="titlerow"><div><h1>Emilia's Shelf</h1>
   <p class="sub">Books, articles, series and films</p></div><button type="button" id="bStats" class="statsbtn" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="8" width="3" height="7" rx="1" fill="currentColor"/><rect x="6.5" y="4" width="3" height="11" rx="1" fill="currentColor"/><rect x="12" y="1" width="3" height="14" rx="1" fill="currentColor"/></svg>Stats</button></div>
   <p class="note" id="sync" hidden></p>
@@ -75,7 +76,7 @@
 <div id="recipesApp" hidden>
 <header class="band">
   <div class="wrap">
-    <nav class="appnav"><a href="#shelf">Shelf</a><a href="#recipes" aria-current="page">Recipes</a></nav>
+    <nav class="appnav"><a href="#shelf">Shelf</a><a href="#recipes" aria-current="page">Recipes</a><a href="#places">Places</a></nav>
     <div class="hrow">
       <div><h1>Emilia's Recipes</h1><p>Everything I cook, in one place</p></div>
       <div class="hbtns"><button class="btn" data-plan>Week plan</button><button class="btn" data-fridge>What can I cook?</button><button class="btn" data-shop>Shopping list</button><button class="btn primary" data-new>+ New recipe</button></div>
@@ -184,6 +185,22 @@
   </div>
   <div class="cnav"><button class="btn" data-cprev>Back</button><button class="btn primary" data-cnext>Next step</button></div>
 </div>
+</div>
+
+<div id="placesApp" hidden>
+<header class="band">
+  <nav class="appnav"><a href="#shelf">Shelf</a><a href="#recipes">Recipes</a><a href="#places" aria-current="page">Places</a></nav>
+  <div class="titlerow"><div><h1>Emilia's Places</h1>
+  <p class="sub">Restaurants, cafés and bars</p></div><button type="button" id="pNear" class="statsbtn"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a4.6 4.6 0 0 0-4.6 4.6c0 3.3 4.6 8.4 4.6 8.4s4.6-5.1 4.6-8.4A4.6 4.6 0 0 0 8 1.5Zm0 6.4a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6Z" fill="currentColor"/></svg>Near me</button></div>
+  <form class="addrow" id="pForm"><input id="pQ" placeholder="Search a restaurant, café or bar" autocomplete="off" aria-label="Search places"><button class="pri" type="submit">Find</button></form>
+  <div id="pResults"></div>
+  <p class="banner" id="pNote" hidden></p>
+</header>
+<div class="band pmapwrap"><div id="pMap" class="pmap" role="region" aria-label="Map of your places"></div></div>
+<nav class="tabs"><div class="band"><div class="tabrow" id="pTabs"></div><div class="tools" id="pTools"></div></div></nav>
+<main class="band" id="pList"></main>
+<dialog id="pDlg"><form class="dlg" id="pEdit"></form></dialog>
+<div class="toast" id="pToast"><span id="pToastMsg"></span></div>
 </div>
 
 <dialog id="dlg"><form class="dlg" id="edit"></form></dialog>

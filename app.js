@@ -2,7 +2,7 @@ import { firebaseConfig, TMDB_KEY } from "./config.js";
 
 const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
 const $ = id => document.getElementById(id);
-const show = v => { for (const id of ["authView", "setupView", "appView"]) $(id).hidden = id !== v; if (v !== "appView") { $("recipesApp").hidden = true; document.body.classList.remove("rec"); } };
+const show = v => { for (const id of ["authView", "setupView", "appView"]) $(id).hidden = id !== v; if (v !== "appView") { $("recipesApp").hidden = true; $("placesApp").hidden = true; document.body.classList.remove("rec"); } };
 
 if (!firebaseConfig.apiKey || firebaseConfig.apiKey === "PASTE_HERE") {
   show("setupView");
@@ -34,17 +34,19 @@ let items = [], meta = {}, type = "all", view = hashView();
 let status = "done", filt = "", sort = "recent", statYear = new Date().getFullYear();
 let lastDel = null, cur = null, results = [];
 
-function hashView() { const h = location.hash; return h === "#stats" ? "stats" : h === "#review" ? "review" : (h === "#recipes" || /^#r-/.test(h)) ? "recipes" : "library"; }
-let recLoaded = false;
+function hashView() { const h = location.hash; return h === "#stats" ? "stats" : h === "#review" ? "review" : (h === "#recipes" || /^#r-/.test(h)) ? "recipes" : h === "#places" ? "places" : "library"; }
+let recLoaded = false, plcLoaded = false;
 function applyView() {
   if (!uid) return false;
-  const rec = view === "recipes";
-  $("appView").hidden = rec; $("recipesApp").hidden = !rec;
+  const rec = view === "recipes", plc = view === "places";
+  $("appView").hidden = rec || plc; $("recipesApp").hidden = !rec; $("placesApp").hidden = !plc;
   document.body.classList.toggle("rec", rec);
-  document.title = rec ? "Emilia's Recipes" : "Emilia's Shelf";
+  document.title = rec ? "Emilia's Recipes" : plc ? "Emilia's Places" : "Emilia's Shelf";
   if (rec && !recLoaded) { recLoaded = true; import("./recipes.js").catch(e => { recLoaded = false; flash("Recipes couldn't start (" + e.message + ")."); }); }
-  return rec;
+  if (plc) { if (!plcLoaded) { plcLoaded = true; import("./places.js").catch(e => { plcLoaded = false; alertPlaces(e); }); } else dispatchEvent(new Event("places:show")); }
+  return rec || plc;
 }
+function alertPlaces(e) { $("pList").innerHTML = `<p class="empty">Places couldn't start (${esc(e.message)}). Close the app and reopen it.</p>`; }
 /* ---------- auth ---------- */
 const authMsg = e => ({
   "auth/invalid-credential": "Wrong email or password.",
@@ -133,8 +135,10 @@ function reminder() {
 }
 async function exportData() {
   let recipes = [];
+  let places = [];
   try { recipes = (await F.getDocs(F.collection(db, "users", uid, "recipes"))).docs.map(d => ({ ...d.data(), id: d.id })); } catch (e) {}
-  const data = JSON.stringify({ app: "emilias-shelf", exported: new Date().toISOString(), items, recipes });
+  try { places = (await F.getDocs(F.collection(db, "users", uid, "places"))).docs.map(d => ({ ...d.data(), id: d.id })); } catch (e) {}
+  const data = JSON.stringify({ app: "emilias-shelf", exported: new Date().toISOString(), items, recipes, places });
   const name = "shelf-backup-" + new Date().toISOString().slice(0, 10) + ".json";
   const file = new File([data], name, { type: "application/json" });
   try {
@@ -156,7 +160,8 @@ $("fileIn").onchange = async e => {
     const j = JSON.parse(await f.text());
     const list = (Array.isArray(j) ? j : j.items || []).filter(x => x && x.id && x.title);
     const recs = (Array.isArray(j.recipes) ? j.recipes : []).filter(x => x && x.id && x.title);
-    if (!list.length && !recs.length) { flash("No entries found in that file."); return; }
+    const plcs = (Array.isArray(j.places) ? j.places : []).filter(x => x && x.id && x.name);
+    if (!list.length && !recs.length && !plcs.length) { flash("No entries found in that file."); return; }
     banner("Restoring…");
     await writeMany(list.map(x => ({ ...x, id: String(x.id) })));
     const rc = F.collection(db, "users", uid, "recipes");
@@ -165,7 +170,9 @@ $("fileIn").onchange = async e => {
       for (const r of recs.slice(i, i + 20)) { const d = { ...r }; delete d.id; b.set(F.doc(rc, String(r.id)), d); }
       await b.commit();
     }
-    banner(""); flash(list.length + " entries and " + recs.length + " recipes restored");
+    const pc = F.collection(db, "users", uid, "places");
+    for (const p of plcs) { const d = { ...p }; delete d.id; await F.setDoc(F.doc(pc, String(p.id)), d); }
+    banner(""); flash(`${list.length} entries, ${recs.length} recipes and ${plcs.length} places restored`);
   } catch (er) { banner(""); flash("That file couldn't be read."); }
 };
 
