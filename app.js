@@ -197,6 +197,32 @@ async function findCovers(it, max = 1) {
   }
   return out.slice(0, max);
 }
+/* page counts for books: Google Books first, then Open Library */
+async function findPages(it) {
+  const title = String(it.title || "").split(/[:(]/)[0].trim(), author = String(it.creator || "").split(",")[0].trim();
+  try {
+    const q = `intitle:"${title}"` + (author ? ` inauthor:"${author}"` : "");
+    const r = await fetch("https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=5&q=" + encodeURIComponent(q));
+    if (r.ok) { const j = await r.json(); const v = (j.items || []).map(x => x.volumeInfo && x.volumeInfo.pageCount).find(n => n > 20); if (v) return v; }
+  } catch (e) {}
+  try {
+    const j = await (await fetch(`https://openlibrary.org/search.json?limit=5&fields=number_of_pages_median&title=${encodeURIComponent(title)}${author ? "&author=" + encodeURIComponent(author) : ""}`)).json();
+    const v = (j.docs || []).map(d => d.number_of_pages_median).find(n => n > 20); if (v) return v;
+  } catch (e) {}
+  return 0;
+}
+$("bPages").onclick = async () => {
+  const todo = items.filter(x => x.type === "book" && !parseInt(x.length));
+  if (!todo.length) { flash("Every book already has a page count."); return; }
+  let found = 0, n = 0;
+  for (const it of todo) {
+    banner(`Looking up page counts… ${++n} of ${todo.length} (${found} found)`);
+    const p = await findPages(it);
+    if (p) { found++; put({ ...it, length: String(p) }); }
+    await new Promise(r => setTimeout(r, 300));
+  }
+  banner(""); flash(`${found} of ${todo.length} page counts added. Open a book to correct one.`);
+};
 $("bCovers").onclick = async () => {
   const todo = items.filter(x => (x.type === "book" || x.type === "movie" || x.type === "series") && !x.cover);
   if (!todo.length) { flash("Everything already has a cover."); return; }
