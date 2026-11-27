@@ -144,4 +144,14 @@ body:not(.rec) .covgrid{display:grid;grid-template-columns:repeat(auto-fill,minm
 body:not(.rec) .covgrid button{padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;min-height:0;aspect-ratio:2/3;background:var(--line)}
 body:not(.rec) .covgrid button:hover,body:not(.rec) .covgrid button:focus-visible{border-color:var(--ink)}
 body:not(.rec) .covgrid img{width:100%;height:100%;object-fit:cover;display:block}
+body:not(.rec) .titlerow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+body:not(.rec) .statsbtn{display:inline-flex;align-items:center;gap:7px;flex:none;margin-top:2px}
+body:not(.rec) .statsbtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+body:not(.rec) .res .pill{flex:none}
+body:not(.rec) .types{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:calc(-1 * max(4vw,16px));padding-right:max(4vw,16px)}
+body:not(.rec) .types::-webkit-scrollbar,body:not(.rec) .tabrow::-webkit-scrollbar{display:none}
+body:not(.rec) .chip{flex:none}
+body:not(.rec) .tabrow{display:flex;gap:0 4px;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;min-width:0}
+body:not(.rec) .tab{white-space:nowrap;flex:none}
+body:not(.rec) .res b{color:var(--ink)}
 

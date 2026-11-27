@@ -30,8 +30,8 @@ const newId = () => "i" + Date.now().toString(36) + Math.random().toString(36).s
 const isUrl = s => /^https?:\/\/\S+$/i.test(s.trim());
 
 let uid = null, itemsCol = null, userDoc = null, unsub = null;
-let items = [], meta = {}, type = "book", view = hashView();
-let status = "done", filt = "", ftype = "all", sort = "recent", statYear = new Date().getFullYear();
+let items = [], meta = {}, type = "all", view = hashView();
+let status = "done", filt = "", sort = "recent", statYear = new Date().getFullYear();
 let lastDel = null, cur = null, results = [];
 
 function hashView() { const h = location.hash; return h === "#stats" ? "stats" : h === "#review" ? "review" : (h === "#recipes" || /^#r-/.test(h)) ? "recipes" : "library"; }
@@ -294,41 +294,49 @@ async function lookupArticle(url) {
 $("addForm").onsubmit = async e => {
   e.preventDefault();
   const q = $("q").value.trim(); if (!q) return;
-  if (isUrl(q)) { type = "article"; drawTypes(); }
   const R = $("results");
   R.innerHTML = `<p class="note">Searching…</p>`;
+  const tag = (arr, rt) => arr.map(x => ({ ...x, rtype: rt }));
   try {
-    results = type === "book" ? await searchBooks(q)
-      : type === "movie" ? await searchTmdb(q, "movie")
-      : type === "series" ? await searchTmdb(q, "tv")
-      : isUrl(q) ? await lookupArticle(q.trim()) : [{ title: q, creator: "", year: "", description: "", cover: "", genre: "", length: "" }];
-    const t = TYPES[type];
-    R.innerHTML = results.map((x, i) => `<button type="button" class="res" data-i="${i}">${safeImg(x.cover) ? `<img src="${esc(x.cover)}" alt="" loading="lazy">` : `<span class="sw" style="background:${t.c}"></span>`}<span style="flex:1"><b>${esc(x.title)}</b><span>${esc([x.creator, x.year].filter(Boolean).join(" · "))}</span></span></button>`).join("") || `<p class="note">Nothing found.</p>`;
+    if (isUrl(q)) results = tag(await lookupArticle(q.trim()), "article");
+    else if (type === "book") results = tag(await searchBooks(q), "book");
+    else if (type === "movie") results = tag(await searchTmdb(q, "movie"), "movie");
+    else if (type === "series") results = tag(await searchTmdb(q, "tv"), "series");
+    else if (type === "article") results = [{ title: q, creator: "", year: "", description: "", cover: "", genre: "", length: "", rtype: "article" }];
+    else {
+      const [bk, mv, tv] = await Promise.all([searchBooks(q).catch(() => []), searchTmdb(q, "movie").catch(() => []), searchTmdb(q, "tv").catch(() => [])]);
+      results = [...tag(bk.slice(0, 4), "book"), ...tag(mv.slice(0, 3), "movie"), ...tag(tv.slice(0, 3), "series")];
+    }
+    R.innerHTML = results.map((x, i) => { const t = TYPES[x.rtype] || TYPES.book; return `<button type="button" class="res" data-i="${i}">${safeImg(x.cover) ? `<img src="${esc(x.cover)}" alt="" loading="lazy">` : `<span class="sw" style="background:${t.c}"></span>`}<span style="flex:1"><b>${esc(x.title)}</b><span>${esc([x.creator, x.year].filter(Boolean).join(" · "))}</span></span><span class="pill" style="--c:${t.c}">${t.l}</span></button>`; }).join("") || `<p class="note">Nothing found.</p>`;
   } catch (er) {
     R.innerHTML = `<p class="note">${er.message === "nokey" ? "Add your TMDB key to config.js to search films and series." : "Search failed. Check your connection."}</p>`;
     results = [];
   }
   const b = document.createElement("button"); b.type = "button"; b.textContent = "Add manually";
-  b.onclick = () => openNew(isUrl(q) ? { title: "", url: q.trim() } : { title: q }); R.appendChild(b);
+  b.onclick = () => openNew(isUrl(q) ? { title: "", url: q.trim(), rtype: "article" } : { title: q }); R.appendChild(b);
 };
 $("results").onclick = async e => {
   const b = e.target.closest("[data-i]"); if (!b) return;
   let x = results[+b.dataset.i];
-  if (x.tmdb) { b.disabled = true; x = await tmdbDetails(x, type === "movie" ? "movie" : "tv"); }
+  if (x.tmdb) { b.disabled = true; x = { ...(await tmdbDetails(x, x.rtype === "movie" ? "movie" : "tv")), rtype: x.rtype }; }
   openNew(x);
 };
 
 /* ---------- type chips ---------- */
 function drawTypes() {
-  $("types").innerHTML = Object.entries(TYPES).map(([k, v]) => `<button type="button" class="chip" data-t="${k}" aria-pressed="${k === type}"><i style="background:${v.c}"></i>${v.l}</button>`).join("");
-  $("q").placeholder = type === "article" ? "Paste the article link" : "Search a " + TYPES[type].l.toLowerCase() + " title";
+  $("types").innerHTML = `<button type="button" class="chip" data-t="all" aria-pressed="${type === "all"}">All</button>` + Object.entries(TYPES).map(([k, v]) => `<button type="button" class="chip" data-t="${k}" aria-pressed="${k === type}"><i style="background:${v.c}"></i>${v.l}</button>`).join("");
+  $("q").placeholder = type === "all" ? "Search books, films and series, or paste a link" : type === "article" ? "Paste the article link" : "Search a " + TYPES[type].l.toLowerCase() + " title";
 }
-$("types").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; type = b.dataset.t; drawTypes(); };
+$("types").onclick = e => {
+  const b = e.target.closest("[data-t]"); if (!b) return; type = b.dataset.t; drawTypes();
+  if (view !== "library") { view = "library"; history.replaceState(null, "", location.pathname); }
+  render();
+};
 
 /* ---------- editor ---------- */
 function openNew(x) {
   cur = {
-    id: newId(), type, title: String(x.title || ""), creator: String(x.creator || ""), year: x.year ? String(x.year) : "",
+    id: newId(), type: x.rtype || (type === "all" ? "book" : type), title: String(x.title || ""), creator: String(x.creator || ""), year: x.year ? String(x.year) : "",
     genre: String(x.genre || ""), length: x.length ? String(x.length) : "", description: String(x.description || "").slice(0, 600),
     url: String(x.url || ""), cover: safeImg(x.cover), episodes: x.episodes ? String(x.episodes) : "",
     status: "done", rating: 0, notes: "", finished: new Date().toISOString().slice(0, 10), progress: "", added: Date.now(), isNew: true
@@ -387,20 +395,20 @@ function banner(t, btn, fn) {
 /* ---------- render ---------- */
 function render() {
   if (applyView()) return;
-  const cnt = s => items.filter(x => x.status === s).length;
-  $("tabs").innerHTML = Object.entries(STATUS).map(([k, v]) => `<button class="tab" data-s="${k}" role="tab" aria-selected="${view === "library" && status === k}">${v}<small>${cnt(k)}</small></button>`).join("") +
-    `<button class="tab" data-s="stats" role="tab" aria-selected="${view !== "library"}">Stats</button>` +
-    (view === "library" ? `<div class="tools"><input id="flt" placeholder="Filter" value="${esc(filt)}" aria-label="Filter"><select id="ft" aria-label="Type filter"><option value="all">All types</option>${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${k === ftype ? " selected" : ""}>${v.l}</option>`).join("")}</select><select id="so" aria-label="Sort"><option value="recent"${sort === "recent" ? " selected" : ""}>Recent</option><option value="rating"${sort === "rating" ? " selected" : ""}>Rating</option><option value="title"${sort === "title" ? " selected" : ""}>A–Z</option></select></div>` : "");
+  const cnt = s => items.filter(x => x.status === s && (type === "all" || x.type === type)).length;
+  $("bStats").setAttribute("aria-pressed", String(view !== "library"));
+  $("tabs").innerHTML = `<div class="tabrow">` + Object.entries(STATUS).map(([k, v]) => `<button class="tab" data-s="${k}" role="tab" aria-selected="${view === "library" && status === k}">${v}<small>${cnt(k)}</small></button>`).join("") + `</div>` +
+
+    (view === "library" ? `<div class="tools"><input id="flt" placeholder="Filter" value="${esc(filt)}" aria-label="Filter"><select id="so" aria-label="Sort"><option value="recent"${sort === "recent" ? " selected" : ""}>Recent</option><option value="rating"${sort === "rating" ? " selected" : ""}>Rating</option><option value="title"${sort === "title" ? " selected" : ""}>A–Z</option></select></div>` : "");
   if (view === "library") {
     $("flt").oninput = e => { filt = e.target.value; drawList(); };
-    $("ft").onchange = e => { ftype = e.target.value; drawList(); };
     $("so").onchange = e => { sort = e.target.value; drawList(); };
     drawList();
   } else if (view === "review") drawReview(); else drawStats();
 }
 function drawList() {
   const f = filt.toLowerCase();
-  const l = items.filter(x => x.status === status && (ftype === "all" || x.type === ftype) && (!f || [x.title, x.creator, x.genre, x.notes].join(" ").toLowerCase().includes(f)));
+  const l = items.filter(x => x.status === status && (type === "all" || x.type === type) && (!f || [x.title, x.creator, x.genre, x.notes].join(" ").toLowerCase().includes(f)));
   l.sort(sort === "rating" ? (a, b) => (b.rating || 0) - (a.rating || 0) : sort === "title" ? (a, b) => a.title.localeCompare(b.title)
     : (a, b) => (b.finished || "").localeCompare(a.finished || "") || (b.updated || b.added || 0) - (a.updated || a.added || 0));
   const gy = new Date().getFullYear();
@@ -642,3 +650,9 @@ function bindCover() {
     } catch (er) { flash("That image couldn't be read."); }
   };
 }
+
+$("bStats").onclick = () => {
+  if (view === "library") { view = "stats"; location.hash = "stats"; }
+  else { view = "library"; history.replaceState(null, "", location.pathname); }
+  render(); scrollTo(0, 0);
+};
