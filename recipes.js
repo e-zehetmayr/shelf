@@ -267,19 +267,40 @@ function del() {
 }
 
 /* ---------- import from the Claude recipe box export ---------- */
-async function importBox(file) {
+/* shrink a stored photo so each recipe stays well under Firestore's size limit */
+async function fitPhoto(p) {
+  if (!okPhoto(p)) return "";
+  if (p.length < 280000) return p;
   try {
-    const j = JSON.parse(await file.text());
-    const list = (Array.isArray(j) ? j : j.recipes || []).filter(x => x && x.id && x.title);
-    if (!list.length) { toast("No recipes found in that file."); return; }
-    toast("Importing " + list.length + " recipes…");
-    for (let i = 0; i < list.length; i += 20) {
-      const b = F.writeBatch(fdb);
-      for (const r of list.slice(i, i + 20)) { const d = clean(r); d.photo = okPhoto(d.photo) ? d.photo : ""; b.set(F.doc(rcol, String(r.id)), d); }
-      await b.commit();
-    }
-    toast(list.length + " recipes imported");
-  } catch (e) { toast("That file couldn't be imported (" + (e.code || e.message || "error") + ")."); }
+    const im = new Image(); im.src = p; await im.decode();
+    const k = Math.min(1, 800 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+    const out = c.toDataURL("image/jpeg", .66);
+    return out.length < 700000 ? out : "";
+  } catch (e) { return ""; }
+}
+function impMsg(t) { const el = $("#impMsg"); el.textContent = t; el.hidden = !t; }
+async function importBox(file) {
+  let j;
+  impMsg("Reading the file…");
+  try { j = JSON.parse(await file.text()); }
+  catch (e) { impMsg("That file couldn't be read. Make sure it's the recipe-box-export.json file (" + (e.message || "error") + ")."); return; }
+  const list = (Array.isArray(j) ? j : j.recipes || []).filter(x => x && x.id && x.title);
+  if (!list.length) { impMsg("No recipes found in that file."); return; }
+  const fails = []; let n = 0;
+  for (const r of list) {
+    n++; impMsg(`Importing ${n} of ${list.length}: ${r.title}`);
+    const d = clean(r); d.photo = await fitPhoto(d.photo);
+    const id = String(r.id);
+    // show it straight away, whatever the connection does
+    const i = recipes.findIndex(x => x.id === id); const rec = { ...d, id }; if (i >= 0) recipes[i] = rec; else recipes.push(rec);
+    const w = put(id, d).catch(e => { fails.push(r.title + " (" + (e.code || "error") + ")"); impMsg(`Couldn't save: ${fails.join(", ")}`); });
+    await Promise.race([w, new Promise(res => setTimeout(res, 1500))]);
+  }
+  loaded = true; route();
+  impMsg(fails.length ? `Imported ${list.length - fails.length} of ${list.length}. Couldn't save: ${fails.join(", ")}` : `${list.length} recipes imported. On a weak connection they finish syncing in the background, so keep the app open for a minute.`);
+  setTimeout(() => { if (!fails.length) impMsg(""); }, 15000);
 }
 
 /* ---------- shopping list (combined without Claude) ---------- */

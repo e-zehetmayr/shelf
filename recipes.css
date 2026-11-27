@@ -174,3 +174,4 @@ textarea{resize:vertical;line-height:1.5}
 @media(prefers-reduced-motion:reduce){.ctimer.ring{animation:none}}
 
 body.detail .tabs,body.detail .search,body.detail .chips,body.detail .hbtns{display:none!important}
+#impMsg{background:var(--surface);border-radius:12px;padding:10px 14px;margin:0 0 14px;color:var(--ink)}

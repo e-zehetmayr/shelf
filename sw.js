@@ -1,5 +1,5 @@
 // Keeps the app itself available offline. Your data is cached by Firebase.
-const CACHE = "shelf-v6";
+const CACHE = "shelf-v7";
 const SHELL = ["./", "index.html", "app.js", "config.js", "manifest.webmanifest", "icon-192.png", "apple-touch-icon.png", "style.css", "recipes.html", "recipes.js", "recipes.css"];
 
 self.addEventListener("install", e => {
