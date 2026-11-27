@@ -2,21 +2,14 @@ import { firebaseConfig, TMDB_KEY } from "./config.js";
 
 const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
 const $ = id => document.getElementById(id);
-const show = v => { for (const id of ["authView", "setupView", "appView"]) $(id).hidden = id !== v; };
+const show = v => { for (const id of ["authView", "setupView", "appView"]) $(id).hidden = id !== v; if (v !== "appView") { $("recipesApp").hidden = true; document.body.classList.remove("rec"); } };
 
 if (!firebaseConfig.apiKey || firebaseConfig.apiKey === "PASTE_HERE") {
   show("setupView");
   throw new Error("config.js not filled in");
 }
 
-const { initializeApp } = await import(FB + "firebase-app.js");
-const A = await import(FB + "firebase-auth.js");
-const F = await import(FB + "firebase-firestore.js");
-
-const fbApp = initializeApp(firebaseConfig);
-const auth = A.getAuth(fbApp);
-const db = F.initializeFirestore(fbApp, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
-addEventListener("pagehide", () => { F.terminate(db).catch(() => {}); });
+const { A, F, auth, db } = await import("./fb.js");
 addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 
 /* ---------- constants & helpers ---------- */
@@ -41,7 +34,17 @@ let items = [], meta = {}, type = "book", view = hashView();
 let status = "done", filt = "", ftype = "all", sort = "recent", statYear = new Date().getFullYear();
 let lastDel = null, cur = null, results = [];
 
-function hashView() { return location.hash === "#stats" ? "stats" : location.hash === "#review" ? "review" : "library"; }
+function hashView() { const h = location.hash; return h === "#stats" ? "stats" : h === "#review" ? "review" : (h === "#recipes" || /^#r-/.test(h)) ? "recipes" : "library"; }
+let recLoaded = false;
+function applyView() {
+  if (!uid) return false;
+  const rec = view === "recipes";
+  $("appView").hidden = rec; $("recipesApp").hidden = !rec;
+  document.body.classList.toggle("rec", rec);
+  document.title = rec ? "Emilia's Recipes" : "Emilia's Shelf";
+  if (rec && !recLoaded) { recLoaded = true; import("./recipes.js").catch(e => { recLoaded = false; flash("Recipes couldn't start (" + e.message + ")."); }); }
+  return rec;
+}
 /* ---------- auth ---------- */
 const authMsg = e => ({
   "auth/invalid-credential": "Wrong email or password.",
@@ -334,6 +337,7 @@ function banner(t, btn, fn) {
 
 /* ---------- render ---------- */
 function render() {
+  if (applyView()) return;
   const cnt = s => items.filter(x => x.status === s).length;
   $("tabs").innerHTML = Object.entries(STATUS).map(([k, v]) => `<button class="tab" data-s="${k}" role="tab" aria-selected="${view === "library" && status === k}">${v}<small>${cnt(k)}</small></button>`).join("") +
     `<button class="tab" data-s="stats" role="tab" aria-selected="${view !== "library"}">Stats</button>` +
@@ -565,10 +569,4 @@ function syncBadge() {
   el.textContent = navigator.onLine ? "Saving your latest changes…" : "You're offline. Changes are kept on this phone and sync when you're back online.";
 }
 addEventListener("online", syncBadge); addEventListener("offline", syncBadge);
-document.addEventListener("click", async e => {
-  const a = e.target.closest(".appnav a"); if (!a || !pendingW) return;
-  e.preventDefault(); flash("Saving your changes first…");
-  await Promise.race([F.waitForPendingWrites(db), new Promise(r => setTimeout(r, 8000))]);
-  location.href = a.href;
-});
 addEventListener("beforeunload", e => { if (pendingW && navigator.onLine) { e.preventDefault(); e.returnValue = ""; } });

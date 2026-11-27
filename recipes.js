@@ -1,17 +1,6 @@
-import { firebaseConfig } from "./config.js";
-
-const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
-const { initializeApp } = await import(FB + "firebase-app.js");
-const A = await import(FB + "firebase-auth.js");
-const F = await import(FB + "firebase-firestore.js");
-const fbApp = initializeApp(firebaseConfig);
-const auth = A.getAuth(fbApp);
-const fdb = F.initializeFirestore(fbApp, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+import { A, F, auth, db as fdb } from "./fb.js";
 
 const $ = s => document.querySelector(s);
-/* release the offline cache when leaving the page, so the other page can use it */
-addEventListener("pagehide", () => { F.terminate(fdb).catch(() => {}); });
-addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 const CATS = ["Breakfast", "Starters", "Mains", "Pasta", "Sides & Sauces", "Salads", "Soups", "Baking", "Desserts", "Drinks", "Other"];
 const HUE = { Breakfast: "#f2b632", Starters: "#4f9d9a", "Sides & Sauces": "#9a7b4f", Mains: "#c4532d", Pasta: "#e6bf4f", Salads: "#5c9a3f", Soups: "#e07b39", Baking: "#b8814a", Desserts: "#d9668a", Drinks: "#3f8fbf", Other: "#8b8b8b" };
 const HEART = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.1 0 3.6 1.2 5.2 3 1.6-1.8 3.1-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg>';
@@ -42,7 +31,7 @@ const clean = r => { const d = { ...r }; delete d.id; return d; };
 
 /* ---------- auth & data ---------- */
 A.onAuthStateChanged(auth, u => {
-  if (!u) { location.href = "./"; return; }
+  if (!u) return;
   uid = u.uid;
   rcol = F.collection(fdb, "users", uid, "recipes");
   shopRef = F.doc(fdb, "users", uid, "shopping", "current");
@@ -71,7 +60,7 @@ async function setDocR(r, patch) { const doc = { ...clean(r), ...patch, updated:
 /* ---------- list ---------- */
 function renderList() {
   const nTry = recipes.filter(r => r.totry).length, nDone = recipes.length - nTry;
-  $("#tabs").innerHTML = `<button class="tab" data-sec="cooked" aria-pressed="${!tag && section === "cooked"}">My recipes<small>${nDone}</small></button><button class="tab" data-sec="totry" aria-pressed="${!tag && section === "totry"}">To try<small>${nTry}</small></button>`;
+  $("#rtabs").innerHTML = `<button class="tab" data-sec="cooked" aria-pressed="${!tag && section === "cooked"}">My recipes<small>${nDone}</small></button><button class="tab" data-sec="totry" aria-pressed="${!tag && section === "totry"}">To try<small>${nTry}</small></button>`;
   const mine = recipes.filter(inSec);
   const present = CATS.filter(c => mine.some(r => r.category === c));
   if (cat !== "All" && !present.includes(cat)) cat = "All";
@@ -99,7 +88,7 @@ function renderDetail() {
   const r = current, base = +r.servings || 0, st = lines(r.steps);
   const src = r.source ? (/^https?:\/\//i.test(r.source) ? `<p class="src">Source: <a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(r.source)}</a></p>` : `<p class="src">Source: ${esc(r.source)}</p>`) : "";
   $("#detail").innerHTML = `<div class="dwrap">
-  <div class="dtop"><a href="#" class="back">← All recipes</a><div class="acts">
+  <div class="dtop"><a href="#recipes" class="back">← All recipes</a><div class="acts">
     ${r.totry ? `<button class="btn primary" data-tried>I've made this</button>` : ""}
     <button class="btn ghost" data-planit>Add to week plan</button>
     <button class="btn ghost" data-copy>Copy as text</button>
@@ -133,7 +122,7 @@ function saveLog() {
   toast(wasTry ? "Logged and moved to My recipes" : "Saved to your cooking log");
 }
 function delLog(btn) { const r = current; if (!r) return; if (!btn.dataset.armed) { btn.dataset.armed = "1"; btn.textContent = "Tap again"; return; } setDocR(r, { log: (r.log || []).filter(e => e.id !== btn.dataset.logdel) }); renderDetail(); }
-let toastT = null; function toast(m) { const t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+let toastT = null; function toast(m) { const t = $("#rtoast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
 function recipeText(r) {
   const base = +r.servings || 0, de = /\b(und|mit|EL|TL|dazugeben|Minuten|anbraten|schneiden|kochen)\b/.test((r.steps || "") + " " + (r.ingredients || ""));
   const meta = [base ? `${fmt(base * scale)} ${de ? "Portionen" : "servings"}` : "", r.time ? `${r.time} min` : ""].filter(Boolean).join(", ");
@@ -181,7 +170,7 @@ function route() {
   else { current = null; $("#detail").hidden = true; $("#list").hidden = false; document.body.classList.remove("detail"); renderList(); }
 }
 function showMsg(t) { $("#grid").innerHTML = `<p class="msg">${esc(t)}</p>`; }
-function goList() { if (location.hash && location.hash !== "#") location.hash = ""; else route(); window.scrollTo(0, 0); }
+function goList() { if (location.hash !== "#recipes") location.hash = "recipes"; else route(); window.scrollTo(0, 0); }
 
 /* ---------- editor ---------- */
 function openEditor(r) {
@@ -548,11 +537,4 @@ function planShop() {
 }
 
 
-/* ---------- don't leave the page with unsaved changes ---------- */
 let pendingW = false;
-document.addEventListener("click", async e => {
-  const a = e.target.closest(".appnav a"); if (!a || !pendingW) return;
-  e.preventDefault(); toast("Saving your changes first…");
-  await Promise.race([F.waitForPendingWrites(fdb), new Promise(r => setTimeout(r, 8000))]);
-  location.href = a.href;
-});

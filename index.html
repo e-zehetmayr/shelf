@@ -14,6 +14,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="recipes.css">
+<meta name="color-scheme" content="light dark">
+<style>html{background:#fff}@media(prefers-color-scheme:dark){html{background:#121214}}</style>
 </head>
 <body>
 
@@ -39,7 +42,7 @@
 
 <div id="appView" hidden>
 <header class="band">
-  <nav class="appnav"><a href="./" aria-current="page">Shelf</a><a href="recipes.html">Recipes</a></nav>
+  <nav class="appnav"><a href="#shelf" aria-current="page">Shelf</a><a href="#recipes">Recipes</a></nav>
   <h1>Emilia's Shelf</h1>
   <p class="sub">Books, articles, series and films</p>
   <p class="note" id="sync" hidden></p>
@@ -66,6 +69,120 @@
   <p class="note" id="who"></p>
   <input type="file" id="fileIn" accept="application/json,.json" hidden>
 </footer>
+</div>
+
+<div id="recipesApp" hidden>
+<header class="band">
+  <div class="wrap">
+    <nav class="appnav"><a href="#shelf">Shelf</a><a href="#recipes" aria-current="page">Recipes</a></nav>
+    <div class="hrow">
+      <div><h1>Emilia's Recipes</h1><p>Everything I cook, in one place</p></div>
+      <div class="hbtns"><button class="btn" data-plan>Week plan</button><button class="btn" data-fridge>What can I cook?</button><button class="btn" data-shop>Shopping list</button><button class="btn primary" data-new>+ New recipe</button></div>
+    </div>
+    <div class="tabs" id="rtabs" role="toolbar" aria-label="Section"></div>
+    <div class="search"><input id="search" type="search" placeholder="Search recipes, ingredients, tags" aria-label="Search recipes" autocomplete="off"></div>
+    <div class="chips" id="chips" role="toolbar" aria-label="Filter by category"></div>
+    <div class="chips" id="tagchips" role="toolbar" aria-label="Filter by tag"></div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap" id="list">
+    <p class="status" id="impMsg" hidden></p>
+    <p class="count" id="count"></p>
+    <div class="grid" id="grid"><p class="msg">Opening your recipe box…</p></div>
+    <p class="meta boxlink"><button class="linkbtn" data-importbox>Import from my Claude recipe box</button></p>
+    <input type="file" id="boxIn" hidden>
+  </div>
+  <div id="detail" hidden></div>
+</main>
+
+<div class="shopbar" id="shopbar" hidden><b id="shopn">Pick recipes</b><div class="acts"><button class="btn ghost" data-shopcancel>Cancel</button><button class="btn primary" data-shopnext disabled>Next</button></div></div>
+
+<div class="ov" id="ov" hidden>
+  <form class="sheet" id="form" autocomplete="off">
+    <div class="shead"><h2 id="ftitle">New recipe</h2><button type="button" class="btn ghost" data-close>Close</button></div>
+    <div class="import" id="importBox" hidden>
+      <p>Paste a whole recipe and it gets sorted into name, ingredients and method. Works best when the text has headings like “Zutaten” and “Zubereitung” or “Ingredients” and “Method”. Check it over before saving.</p>
+      <textarea name="paste" rows="4" placeholder="Paste the recipe here"></textarea>
+      <div style="margin-top:10px"><button type="button" class="btn primary" id="importBtn">Sort it into the form</button></div>
+      <p class="status" id="importStatus"></p>
+    </div>
+    <label class="f">Name<input name="rtitle" required placeholder="e.g. Grandma's Kaiserschmarrn"></label>
+    <div class="row3">
+      <label class="f">Category<select name="category" id="catSel"></select></label>
+      <label class="f">Servings<input name="servings" type="number" min="0" inputmode="numeric"></label>
+      <label class="f">Total time <small>(min)</small><input name="time" type="number" min="0" inputmode="numeric"></label>
+    </div>
+    <label class="f">Tags <small>(comma separated, e.g. an event like sommerfest)</small><input name="tags" placeholder="quick, vegetarian, sommerfest"></label>
+    <label class="f">Ingredients <small>(one per line, quantity first so it scales)</small><textarea name="ingredients" rows="7" placeholder="200 g flour&#10;3 eggs&#10;250 ml milk"></textarea></label>
+    <label class="f">Method <small>(one step per line)</small><textarea name="steps" rows="7"></textarea></label>
+    <label class="f">Notes<textarea name="notes" rows="3" placeholder="Tips, swaps, party amounts, what to change next time"></textarea></label>
+    <label class="check"><input type="checkbox" name="totry"> I haven't tried this one yet</label>
+    <label class="f">Source <small>(link or where it's from)</small><input name="source"></label>
+    <div class="photo" id="photoRow">
+      <img id="photoPrev" alt="" hidden>
+      <label class="btn ghost" style="cursor:pointer">Add photo<input type="file" id="photoIn" accept="image/*" hidden></label>
+      <button type="button" class="btn ghost" id="photoRm" hidden>Remove</button>
+    </div>
+    <p class="status" id="saveStatus"></p>
+    <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn primary">Save recipe</button></div>
+  </form>
+</div>
+
+<div class="ov" id="shopov" hidden>
+  <div class="sheet" id="shopsheet">
+    <div class="shead"><h2>Shopping list</h2><button type="button" class="btn ghost" data-shopclose>Close</button></div>
+    <div id="shopbody"></div>
+  </div>
+</div>
+
+<div class="ov" id="planov" hidden>
+  <div class="sheet">
+    <div class="shead"><h2>Week plan</h2><button type="button" class="btn ghost" data-planclose>Close</button></div>
+    <div class="wknav"><button type="button" class="btn ghost" data-wk="-1" aria-label="Previous week">‹</button><b id="wkLabel"></b><button type="button" class="btn ghost" data-wk="1" aria-label="Next week">›</button></div>
+    <p class="status" id="planHint"></p>
+    <div id="planDays"></div>
+    <div class="foot"><button type="button" class="btn ghost" data-wk="0">This week</button><button type="button" class="btn primary" data-planshop>Shopping list for this week</button></div>
+  </div>
+</div>
+<div class="ov" id="pickov" hidden>
+  <div class="sheet">
+    <div class="shead"><h2 id="pickTitle">Add to Monday</h2><button type="button" class="btn ghost" data-pickclose>Close</button></div>
+    <label class="f">Search<input id="pickSearch" type="search" autocomplete="off" placeholder="Recipe name, ingredient or tag"></label>
+    <div id="pickList"></div>
+  </div>
+</div>
+<div class="ov" id="fridgeov" hidden>
+  <div class="sheet">
+    <div class="shead"><h2>What can I cook?</h2><button type="button" class="btn ghost" data-fridgeclose>Close</button></div>
+    <label class="f">What do you have? <small>(main ingredients, comma separated)</small><textarea id="fridgein" rows="3" placeholder="zucchini, pancetta, cream, pasta"></textarea></label>
+    <label class="check"><input type="checkbox" id="fridgetry" checked> Include recipes I haven't tried yet</label>
+    <div class="foot"><button type="button" class="btn primary" data-fridgego>Find recipes</button></div>
+    <p class="status" id="fridgest"></p>
+    <div id="fridgeres"></div>
+  </div>
+</div>
+
+<div class="ov" id="copyov" hidden>
+  <div class="sheet">
+    <div class="shead"><h2>Recipe as text</h2><button type="button" class="btn ghost" data-copyclose>Close</button></div>
+    <p class="meta">Copying didn't work, so select the text below and copy it.</p>
+    <label class="f"><textarea id="copytxt" rows="14" readonly aria-label="Recipe text"></textarea></label>
+  </div>
+</div>
+<div class="toast" id="rtoast" hidden role="status"></div>
+
+<div class="cook" id="cook" hidden role="dialog" aria-label="Cooking mode">
+  <div class="ctop"><button class="btn ghost" data-cookclose>Close</button><div class="ctitle" id="ctitle"></div><div class="ctimer" id="ctimer" hidden></div></div>
+  <div class="cbodyc">
+    <p class="cstepno" id="cstepno"></p>
+    <p class="cstep" id="cstep"></p>
+    <div id="ctimerbtn"></div>
+    <details class="cing" open><summary id="cingsum">Ingredients for this step</summary><ul class="ing" id="cing"></ul><p style="margin:4px 0 10px"><button class="linkbtn" data-cookall id="cookallbtn">Show all ingredients</button></p></details>
+  </div>
+  <div class="cnav"><button class="btn" data-cprev>Back</button><button class="btn primary" data-cnext>Next step</button></div>
+</div>
 </div>
 
 <dialog id="dlg"><form class="dlg" id="edit"></form></dialog>
