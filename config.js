@@ -11,4 +11,4 @@ export const firebaseConfig = {
 };
 
 // TMDB "API Key" (the short v3 key, not the long read access token)
-export const TMDB_KEY = "PASTE_HERE";
+export const TMDB_KEY = "eda1b1a52419d6034499eb3f5e10ec00";
