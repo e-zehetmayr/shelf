@@ -216,4 +216,12 @@ body:not(.rec) .graderow{display:flex;gap:10px;align-items:center}
 body:not(.rec) .graderow select{flex:1}
 body:not(.rec) .inl{display:flex!important;flex-direction:row;align-items:center;gap:8px;font-weight:500!important;color:var(--ink)!important}
 body:not(.rec) .inl input{min-height:0!important;width:18px;height:18px;accent-color:var(--ink)}
+body:not(.rec) .ptadd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+body:not(.rec) .ptadd input,body:not(.rec) .ptadd select{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:var(--surface);color:var(--ink);font-size:16px;width:100%}
+body:not(.rec) .ptadd input[hidden]{display:none}
+body:not(.rec) .ptadd button{min-height:44px}
+body:not(.rec) .estline{margin:8px 0 0;font-size:14px;color:var(--ink);font-weight:400}
+@media(max-width:600px){body:not(.rec) .ptadd{grid-template-columns:1fr 1fr}
+body:not(.rec) .ptadd #ce-pname,body:not(.rec) .ptadd button{grid-column:1/-1}
+}
 

@@ -94,6 +94,20 @@ function drawOverview() {
   <h2>To-do</h2>
   ${due.length ? `<ul class="todos">${due.map(todoRow).join("")}</ul>` : `<p class="meta">Nothing open. <button type="button" class="linkbtn" data-ugo="todo">Add a to-do</button></p>`}`;
 }
+const PKINDS = { partial: "Partial", homework: "Homework", experiment: "Experiment", project: "Project", other: "Other" };
+/* estimated grade: weighted parts scaled to 30, plus bonus points */
+function estimate(c) {
+  const parts = (c.parts || []).filter(p => !p.bonus && p.score !== "" && +p.max > 0);
+  const bonus = (c.parts || []).filter(p => p.bonus).reduce((s, p) => s + (+p.score || 0), 0);
+  if (!parts.length && !bonus) return null;
+  const anyW = parts.some(p => +p.weight > 0);
+  const w = p => anyW ? (+p.weight || 0) : 1;
+  const tw = parts.reduce((s, p) => s + w(p), 0);
+  const base = tw ? parts.reduce((s, p) => s + w(p) * (+p.score / +p.max * 30), 0) / tw : 0;
+  const total = base + bonus;
+  return { base, bonus, total, covered: anyW ? tw : null, hasParts: parts.length > 0 };
+}
+const estTxt = e => e ? `${Math.min(30, e.total).toFixed(1)}${e.total > 30 ? "+" : ""}` : "";
 function topicBar(c) { const tp = c.topics || []; if (!tp.length) return ""; const d = tp.filter(x => x.done).length; return `<span class="meta">${d} of ${tp.length} topics</span><span class="pbar"><span style="width:${d / tp.length * 100}%;background:var(--c)"></span></span>`; }
 
 function drawCourses() {
@@ -102,9 +116,9 @@ function drawCourses() {
   const keys = Object.keys(groups).sort();
   $("uMain").innerHTML = `<p style="margin:0 0 6px"><button type="button" class="pri" id="uAddCourse">+ Add course</button></p>` + (courses.length ? keys.map(k => `<h2>${esc(k)}</h2><div class="grid">${groups[k].sort((a, b) => (passed(a) ? 1 : 0) - (passed(b) ? 1 : 0) || a.name.localeCompare(b.name)).map(c => {
     const nx = (c.exams || []).filter(x => x.date >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
-    return `<div class="stub" role="button" tabindex="0" data-cid="${esc(c.id)}"><span class="pin" style="--c:${colorOf(c)}">${esc((c.code || c.name || "?").slice(0, 2).toUpperCase())}</span><span class="txt"><b>${esc(c.name)}</b><span class="meta">${[c.credits ? c.credits + " credits" : "", c.professor].filter(Boolean).map(esc).join(" · ")}</span><span class="pills">${passed(c) ? `<span class="pill" style="--c:var(--c3)">${esc(gradeTxt(c) || "Passed")}</span>` : `<span class="pill n">${c.status === "current" ? "Current" : "Planned"}</span>`}${nx ? `<span class="pill" style="--c:${colorOf(c)}">${esc(KINDS[nx.kind] || "Exam")} ${fmtD(nx.date)}</span>` : ""}</span>${!passed(c) ? topicBar(c) : ""}</span></div>`;
+    return `<div class="stub" role="button" tabindex="0" data-cid="${esc(c.id)}"><span class="pin" style="--c:${colorOf(c)}">${esc((c.code || c.name || "?").slice(0, 2).toUpperCase())}</span><span class="txt"><b>${esc(c.name)}</b><span class="meta">${[c.credits ? c.credits + " credits" : "", c.professor].filter(Boolean).map(esc).join(" · ")}</span><span class="pills">${passed(c) ? `<span class="pill" style="--c:var(--c3)">${esc(gradeTxt(c) || "Passed")}</span>` : `<span class="pill n">${c.status === "current" ? "Current" : "Planned"}</span>`}${nx ? `<span class="pill" style="--c:${colorOf(c)}">${esc(KINDS[nx.kind] || "Exam")} ${fmtD(nx.date)}</span>` : ""}${!passed(c) && estimate(c) && estimate(c).hasParts ? `<span class="pill" style="--c:var(--c1)">Est. ${estTxt(estimate(c))}</span>` : ""}${!passed(c) && estimate(c) && estimate(c).bonus ? `<span class="pill" style="--c:var(--c4)">+${+estimate(c).bonus.toFixed(2)} bonus</span>` : ""}</span>${!passed(c) ? topicBar(c) : ""}</span></div>`;
   }).join("")}</div>`).join("") : `<p class="empty">No courses yet. Add your first one, e.g. Microeconomics, 8 credits.</p>`);
-  $("uAddCourse").onclick = () => openCourse({ id: newId("c"), name: "", code: "", credits: "", year: 1, semester: 1, professor: "", status: "current", passFail: false, grade: "", laude: false, gradeDate: "", exams: [], topics: [], notes: "", isNew: true });
+  $("uAddCourse").onclick = () => openCourse({ id: newId("c"), name: "", code: "", credits: "", year: 1, semester: 1, professor: "", status: "current", passFail: false, grade: "", laude: false, gradeDate: "", exams: [], topics: [], parts: [], notes: "", isNew: true });
 }
 $("uMain") && $("uMain").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-cid]")) { e.preventDefault(); openCourse(courseById(e.target.dataset.cid)); } });
 
@@ -191,6 +205,11 @@ function openCourse(c, keep) {
   <div><span class="meta">Exam dates</span>
     <ul class="visits">${ex.map((x, i) => `<li><b>${esc(KINDS[x.kind] || "Exam")}</b> · ${fmtD(x.date)}${x.time ? " · " + esc(x.time) : ""}${x.note ? " · " + esc(x.note) : ""}<button type="button" class="linkbtn" data-exdel="${esc(x.id)}">Remove</button></li>`).join("")}</ul>
     <div class="exadd"><select id="ce-exkind" aria-label="Type">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><input type="date" id="ce-exdate" aria-label="Exam date"><input type="time" id="ce-extime" aria-label="Time"><input id="ce-exnote" placeholder="Room / note" aria-label="Note"><button type="button" id="ce-exadd">Add date</button></div></div>
+  <div><span class="meta">Grades so far</span>
+    <ul class="visits">${(cur.parts || []).map(p => `<li><b>${esc(p.name || PKINDS[p.kind] || "Part")}</b> · ${p.bonus ? `+${esc(p.score)} bonus point${+p.score === 1 ? "" : "s"}` : `${esc(p.score)} / ${esc(p.max)}${+p.weight ? ` · ${esc(p.weight)}%` : ""}`}<button type="button" class="linkbtn" data-ptdel="${esc(p.id)}">Remove</button></li>`).join("")}</ul>
+    ${(() => { const e = estimate(cur); if (!e) return ""; return `<p class="estline">${e.hasParts ? `Parts: <b>${e.base.toFixed(1)}</b>${e.covered != null && e.covered < 100 ? ` <span class="meta">(${e.covered}% of the grade so far)</span>` : ""}` : ""}${e.bonus ? `${e.hasParts ? " · " : ""}Bonus: <b>+${+e.bonus.toFixed(2)}</b>` : ""}${e.hasParts ? ` · Estimated grade: <b>${estTxt(e)}</b>${e.total >= 30.5 ? " (lode territory)" : ""}` : ""}</p>`; })()}
+    <div class="ptadd"><select id="ce-pkind" aria-label="Type">${Object.entries(PKINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><input id="ce-pname" placeholder="Name, e.g. Partial 1" aria-label="Name"><select id="ce-pbonus" aria-label="Counts as"><option value="part">Graded part</option><option value="bonus">Bonus points</option></select><input id="ce-pscore" type="number" step="any" inputmode="decimal" placeholder="Score" aria-label="Score"><input id="ce-pmax" type="number" step="any" inputmode="decimal" value="30" placeholder="out of" aria-label="Out of"><input id="ce-pweight" type="number" step="any" inputmode="decimal" placeholder="Weight %" aria-label="Weight in percent"><button type="button" id="ce-padd">Add</button></div>
+    <p class="meta" style="margin:4px 0 0;font-size:12.5px">Parts are scaled to 30 and weighted by their %. Leave weights empty to count them equally. Bonus points are added on top.</p></div>
   <div><span class="meta">Topics ${tp.length ? `· ${tp.filter(t => t.done).length} of ${tp.length} done` : ""}</span>
     <ul class="topics">${tp.map(t => `<li><label><input type="checkbox" data-tpd="${esc(t.id)}" ${t.done ? "checked" : ""}><span>${esc(t.t)}</span></label><button type="button" class="x" data-tpx="${esc(t.id)}" aria-label="Remove">×</button></li>`).join("")}</ul>
     <div class="tpadd"><input id="ce-topic" placeholder="Add a topic or chapter" aria-label="New topic"><button type="button" id="ce-tpadd">Add</button></div></div>
@@ -202,7 +221,19 @@ function openCourse(c, keep) {
     cur.grade = $("ce-grade").value ? +$("ce-grade").value : ""; cur.laude = $("ce-laude").checked && +cur.grade === 30; cur.passFail = $("ce-passfail").checked;
   };
   const sync = () => { const p = $("ce-status").value === "passed", pf = $("ce-passfail").checked; $("ce-gradebox").style.visibility = p && !pf ? "visible" : "hidden"; };
-  $("ce-status").onchange = sync; $("ce-passfail").onchange = sync; sync();
+  $("ce-status").onchange = () => { sync(); const e = estimate(cur); if ($("ce-status").value === "passed" && !$("ce-grade").value && e && e.hasParts) { const g = Math.max(18, Math.min(30, Math.round(e.total))); $("ce-grade").value = String(g); if (e.total >= 30.5) $("ce-laude").checked = true; flash("Grade pre-filled from your estimate. Change it to the official one."); } };
+  $("ce-passfail").onchange = sync; sync();
+  const syncKind = () => { const k = $("ce-pkind").value, bonus = k === "homework" || k === "experiment"; $("ce-pbonus").value = bonus ? "bonus" : "part"; syncBonus(); const n = (cur.parts || []).filter(p => p.kind === k).length + 1; $("ce-pname").placeholder = `Name, e.g. ${PKINDS[k]} ${n}`; };
+  const syncBonus = () => { const b = $("ce-pbonus").value === "bonus"; $("ce-pmax").hidden = b; $("ce-pweight").hidden = b; $("ce-pscore").placeholder = b ? "Points, e.g. 1.5" : "Score"; };
+  $("ce-pkind").onchange = syncKind; $("ce-pbonus").onchange = syncBonus; syncKind();
+  $("ce-padd").onclick = () => {
+    const sc = $("ce-pscore").value; if (sc === "") { $("ce-pscore").focus(); return; }
+    grab(); const k = $("ce-pkind").value, bonus = $("ce-pbonus").value === "bonus";
+    const n = (cur.parts || []).filter(p => p.kind === k).length + 1;
+    cur.parts = [...(cur.parts || []), { id: newId("pt"), kind: k, name: $("ce-pname").value.trim() || `${PKINDS[k]} ${n}`, bonus, score: +sc, max: bonus ? "" : (+$("ce-pmax").value || 30), weight: bonus ? "" : (+$("ce-pweight").value || "") }];
+    openCourse(cur, true);
+  };
+  $("uEdit").querySelectorAll("[data-ptdel]").forEach(b => b.onclick = () => { grab(); cur.parts = cur.parts.filter(p => p.id !== b.dataset.ptdel); openCourse(cur, true); });
   $("ce-exadd").onclick = () => { grab(); const d = $("ce-exdate").value; if (!d) { $("ce-exdate").focus(); return; } cur.exams = [...(cur.exams || []), { id: newId("x"), kind: $("ce-exkind").value, date: d, time: $("ce-extime").value, note: $("ce-exnote").value.trim() }]; openCourse(cur, true); };
   $("uEdit").querySelectorAll("[data-exdel]").forEach(b => b.onclick = () => { grab(); cur.exams = cur.exams.filter(x => x.id !== b.dataset.exdel); openCourse(cur, true); });
   const addTopic = () => { const t = $("ce-topic").value.trim(); if (!t) return; grab(); cur.topics = [...(cur.topics || []), { id: newId("tp"), t, done: false }]; openCourse(cur, true); setTimeout(() => $("ce-topic").focus(), 20); };
