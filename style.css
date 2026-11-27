@@ -173,4 +173,6 @@ body:not(.rec) .leaflet-popup-content{margin:12px 14px;font-size:14px;line-heigh
 body:not(.rec) .visitadd button{grid-column:1/-1}
 }
 body:not(.rec) #pNote:not([hidden]){display:block}
+body:not(.rec) .tiles-light{filter:grayscale(1) contrast(.92) brightness(1.06)}
+body:not(.rec) .tiles-dark{filter:invert(1) hue-rotate(180deg) grayscale(.85) brightness(.82) contrast(.92)}
 

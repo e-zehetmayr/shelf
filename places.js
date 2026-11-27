@@ -27,7 +27,7 @@ A.onAuthStateChanged(auth, u => {
 });
 function put(p) { const d = { ...p }; delete d.id; F.setDoc(F.doc(col, p.id), d).catch(e => flash("Couldn't save (" + (e.code || "error") + ")")); }
 
-/* ---------- map (Leaflet + OpenStreetMap data, CARTO tiles) ---------- */
+/* ---------- map (Leaflet + OpenStreetMap tiles, toned down with CSS) ---------- */
 function loadLeaflet() {
   return new Promise((res, rej) => {
     if (window.L) return res();
@@ -40,9 +40,9 @@ async function initMap() {
   map = L.map("pMap", { zoomControl: false, attributionControl: true }).setView(MILAN, 12);
   L.control.zoom({ position: "bottomright" }).addTo(map);
   map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png`, {
-    maxZoom: 19, subdomains: "abcd",
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, className: dark ? "tiles-dark" : "tiles-light",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on("click", e => {
