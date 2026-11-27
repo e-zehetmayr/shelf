@@ -4,6 +4,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const PAL = ["#6c8cff", "#ff8a5b", "#4cc9a7", "#f2b84b", "#c084fc", "#f472b6", "#60a5fa", "#a3a3a3"];
 const TOTAL_CREDITS = 180;
+const SCALE = 31; // 31 = 30 e lode
+const gval = c => (+c.grade === 30 && c.laude) ? 31 : +c.grade; // older entries stored lode as a tick
 const DAYN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const KINDS = { exam: "Exam", partial: "Partial", resit: "Re-sit" };
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -36,12 +38,12 @@ let tt; function flash(m) { $("uToastMsg").textContent = m; $("uToast").style.di
 const colorOf = c => c.color || PAL[Math.abs([...String(c.name || "?")].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0)) % 7];
 const courseById = id => courses.find(c => c.id === id);
 const passed = c => c.status === "passed";
-const gradeTxt = c => c.passFail ? "Passed" : c.grade ? `${c.grade}${c.laude ? " e lode" : ""}` : "";
+const gradeTxt = c => c.passFail ? "Passed" : c.grade ? `${gval(c)}${gval(c) === 31 ? " (lode)" : ""}` : "";
 function stats() {
   const done = courses.filter(passed);
-  const graded = done.filter(c => !c.passFail && +c.grade >= 18 && +c.credits > 0);
+  const graded = done.filter(c => !c.passFail && gval(c) >= 18 && +c.credits > 0);
   const cr = graded.reduce((s, c) => s + +c.credits, 0);
-  const avg = cr ? graded.reduce((s, c) => s + +c.grade * +c.credits, 0) / cr : 0;
+  const avg = cr ? graded.reduce((s, c) => s + gval(c) * +c.credits, 0) / cr : 0;
   const earned = done.reduce((s, c) => s + (+c.credits || 0), 0);
   return { avg, earned, base: avg ? avg * 110 / 30 : 0, n: done.length };
 }
@@ -103,11 +105,11 @@ function estimate(c) {
   const anyW = parts.some(p => +p.weight > 0);
   const w = p => anyW ? (+p.weight || 0) : 1;
   const tw = parts.reduce((s, p) => s + w(p), 0);
-  const base = tw ? parts.reduce((s, p) => s + w(p) * (+p.score / +p.max * 30), 0) / tw : 0;
+  const base = tw ? parts.reduce((s, p) => s + w(p) * (+p.score / +p.max * SCALE), 0) / tw : 0;
   const total = base + bonus;
   return { base, bonus, total, covered: anyW ? tw : null, hasParts: parts.length > 0 };
 }
-const estTxt = e => e ? `${Math.min(30, e.total).toFixed(1)}${e.total > 30 ? "+" : ""}` : "";
+const estTxt = e => e ? `${Math.min(SCALE, e.total).toFixed(1)}${e.total > SCALE ? "+" : ""}` : "";
 function topicBar(c) { const tp = c.topics || []; if (!tp.length) return ""; const d = tp.filter(x => x.done).length; return `<span class="meta">${d} of ${tp.length} topics</span><span class="pbar"><span style="width:${d / tp.length * 100}%;background:var(--c)"></span></span>`; }
 
 function drawCourses() {
@@ -200,16 +202,16 @@ function openCourse(c, keep) {
   <div class="row2"><label>Year<select id="ce-year">${[1, 2, 3].map(y => `<option${+cur.year === y ? " selected" : ""}>${y}</option>`).join("")}</select></label><label>Semester<select id="ce-semester">${[1, 2].map(y => `<option${+cur.semester === y ? " selected" : ""}>${y}</option>`).join("")}</select></label></div>
   <label>Professor<input id="ce-professor" value="${esc(cur.professor)}"></label>
   <div class="row2"><label>Status<select id="ce-status"><option value="planned"${cur.status === "planned" ? " selected" : ""}>Planned</option><option value="current"${cur.status === "current" ? " selected" : ""}>Current</option><option value="passed"${cur.status === "passed" ? " selected" : ""}>Passed</option></select></label>
-  <label id="ce-gradebox">Grade<span class="graderow"><select id="ce-grade"><option value="">–</option>${Array.from({ length: 13 }, (_, i) => 18 + i).map(g => `<option${+cur.grade === g ? " selected" : ""}>${g}</option>`).join("")}</select><label class="inl"><input type="checkbox" id="ce-laude" ${cur.laude ? "checked" : ""}> lode</label></span></label></div>
+  <label id="ce-gradebox">Grade<span class="graderow"><select id="ce-grade"><option value="">–</option>${Array.from({ length: 14 }, (_, i) => 18 + i).map(g => `<option value="${g}"${gval(cur) === g ? " selected" : ""}>${g === 31 ? "31 (lode)" : g}</option>`).join("")}</select></span></label></div>
   <label class="inl" id="ce-pfbox"><input type="checkbox" id="ce-passfail" ${cur.passFail ? "checked" : ""}> Pass/fail course (no grade, credits still count)</label>
   <div><span class="meta">Exam dates</span>
     <ul class="visits">${ex.map((x, i) => `<li><b>${esc(KINDS[x.kind] || "Exam")}</b> · ${fmtD(x.date)}${x.time ? " · " + esc(x.time) : ""}${x.note ? " · " + esc(x.note) : ""}<button type="button" class="linkbtn" data-exdel="${esc(x.id)}">Remove</button></li>`).join("")}</ul>
     <div class="exadd"><select id="ce-exkind" aria-label="Type">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><input type="date" id="ce-exdate" aria-label="Exam date"><input type="time" id="ce-extime" aria-label="Time"><input id="ce-exnote" placeholder="Room / note" aria-label="Note"><button type="button" id="ce-exadd">Add date</button></div></div>
   <div><span class="meta">Grades so far</span>
     <ul class="visits">${(cur.parts || []).map(p => `<li><b>${esc(p.name || PKINDS[p.kind] || "Part")}</b> · ${p.bonus ? `+${esc(p.score)} bonus point${+p.score === 1 ? "" : "s"}` : `${esc(p.score)} / ${esc(p.max)}${+p.weight ? ` · ${esc(p.weight)}%` : ""}`}<button type="button" class="linkbtn" data-ptdel="${esc(p.id)}">Remove</button></li>`).join("")}</ul>
-    ${(() => { const e = estimate(cur); if (!e) return ""; return `<p class="estline">${e.hasParts ? `Parts: <b>${e.base.toFixed(1)}</b>${e.covered != null && e.covered < 100 ? ` <span class="meta">(${e.covered}% of the grade so far)</span>` : ""}` : ""}${e.bonus ? `${e.hasParts ? " · " : ""}Bonus: <b>+${+e.bonus.toFixed(2)}</b>` : ""}${e.hasParts ? ` · Estimated grade: <b>${estTxt(e)}</b>${e.total >= 30.5 ? " (lode territory)" : ""}` : ""}</p>`; })()}
-    <div class="ptadd"><select id="ce-pkind" aria-label="Type">${Object.entries(PKINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><input id="ce-pname" placeholder="Name, e.g. Partial 1" aria-label="Name"><select id="ce-pbonus" aria-label="Counts as"><option value="part">Graded part</option><option value="bonus">Bonus points</option></select><input id="ce-pscore" type="number" step="any" inputmode="decimal" placeholder="Score" aria-label="Score"><input id="ce-pmax" type="number" step="any" inputmode="decimal" value="30" placeholder="out of" aria-label="Out of"><input id="ce-pweight" type="number" step="any" inputmode="decimal" placeholder="Weight %" aria-label="Weight in percent"><button type="button" id="ce-padd">Add</button></div>
-    <p class="meta" style="margin:4px 0 0;font-size:12.5px">Parts are scaled to 30 and weighted by their %. Leave weights empty to count them equally. Bonus points are added on top.</p></div>
+    ${(() => { const e = estimate(cur); if (!e) return ""; return `<p class="estline">${e.hasParts ? `Parts: <b>${e.base.toFixed(1)}</b>${e.covered != null && e.covered < 100 ? ` <span class="meta">(${e.covered}% of the grade so far)</span>` : ""}` : ""}${e.bonus ? `${e.hasParts ? " · " : ""}Bonus: <b>+${+e.bonus.toFixed(2)}</b>` : ""}${e.hasParts ? ` · Estimated grade: <b>${estTxt(e)}</b>` : ""}</p>`; })()}
+    <div class="ptadd"><select id="ce-pkind" aria-label="Type">${Object.entries(PKINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><input id="ce-pname" placeholder="Name, e.g. Partial 1" aria-label="Name"><select id="ce-pbonus" aria-label="Counts as"><option value="part">Graded part</option><option value="bonus">Bonus points</option></select><input id="ce-pscore" type="number" step="any" inputmode="decimal" placeholder="Score" aria-label="Score"><input id="ce-pmax" type="number" step="any" inputmode="decimal" value="${SCALE}" placeholder="out of" aria-label="Out of"><input id="ce-pweight" type="number" step="any" inputmode="decimal" placeholder="Weight %" aria-label="Weight in percent"><button type="button" id="ce-padd">Add</button></div>
+    <p class="meta" style="margin:4px 0 0;font-size:12.5px">Parts are scaled to 31 and weighted by their %. Leave weights empty to count them equally. Bonus points are added on top.</p></div>
   <div><span class="meta">Topics ${tp.length ? `· ${tp.filter(t => t.done).length} of ${tp.length} done` : ""}</span>
     <ul class="topics">${tp.map(t => `<li><label><input type="checkbox" data-tpd="${esc(t.id)}" ${t.done ? "checked" : ""}><span>${esc(t.t)}</span></label><button type="button" class="x" data-tpx="${esc(t.id)}" aria-label="Remove">×</button></li>`).join("")}</ul>
     <div class="tpadd"><input id="ce-topic" placeholder="Add a topic or chapter" aria-label="New topic"><button type="button" id="ce-tpadd">Add</button></div></div>
@@ -218,10 +220,10 @@ function openCourse(c, keep) {
   const grab = () => {
     for (const k of ["name", "code", "professor", "notes"]) cur[k] = $("ce-" + k).value.trim();
     cur.credits = +$("ce-credits").value || 0; cur.year = +$("ce-year").value; cur.semester = +$("ce-semester").value; cur.status = $("ce-status").value;
-    cur.grade = $("ce-grade").value ? +$("ce-grade").value : ""; cur.laude = $("ce-laude").checked && +cur.grade === 30; cur.passFail = $("ce-passfail").checked;
+    cur.grade = $("ce-grade").value ? +$("ce-grade").value : ""; cur.laude = false; cur.passFail = $("ce-passfail").checked;
   };
   const sync = () => { const p = $("ce-status").value === "passed", pf = $("ce-passfail").checked; $("ce-gradebox").style.visibility = p && !pf ? "visible" : "hidden"; };
-  $("ce-status").onchange = () => { sync(); const e = estimate(cur); if ($("ce-status").value === "passed" && !$("ce-grade").value && e && e.hasParts) { const g = Math.max(18, Math.min(30, Math.round(e.total))); $("ce-grade").value = String(g); if (e.total >= 30.5) $("ce-laude").checked = true; flash("Grade pre-filled from your estimate. Change it to the official one."); } };
+  $("ce-status").onchange = () => { sync(); const e = estimate(cur); if ($("ce-status").value === "passed" && !$("ce-grade").value && e && e.hasParts) { const g = Math.max(18, Math.min(SCALE, Math.round(e.total))); $("ce-grade").value = String(g); flash("Grade pre-filled from your estimate. Change it to the official one."); } };
   $("ce-passfail").onchange = sync; sync();
   const syncKind = () => { const k = $("ce-pkind").value, bonus = k === "homework" || k === "experiment"; $("ce-pbonus").value = bonus ? "bonus" : "part"; syncBonus(); const n = (cur.parts || []).filter(p => p.kind === k).length + 1; $("ce-pname").placeholder = `Name, e.g. ${PKINDS[k]} ${n}`; };
   const syncBonus = () => { const b = $("ce-pbonus").value === "bonus"; $("ce-pmax").hidden = b; $("ce-pweight").hidden = b; $("ce-pscore").placeholder = b ? "Points, e.g. 1.5" : "Score"; };
@@ -230,7 +232,7 @@ function openCourse(c, keep) {
     const sc = $("ce-pscore").value; if (sc === "") { $("ce-pscore").focus(); return; }
     grab(); const k = $("ce-pkind").value, bonus = $("ce-pbonus").value === "bonus";
     const n = (cur.parts || []).filter(p => p.kind === k).length + 1;
-    cur.parts = [...(cur.parts || []), { id: newId("pt"), kind: k, name: $("ce-pname").value.trim() || `${PKINDS[k]} ${n}`, bonus, score: +sc, max: bonus ? "" : (+$("ce-pmax").value || 30), weight: bonus ? "" : (+$("ce-pweight").value || "") }];
+    cur.parts = [...(cur.parts || []), { id: newId("pt"), kind: k, name: $("ce-pname").value.trim() || `${PKINDS[k]} ${n}`, bonus, score: +sc, max: bonus ? "" : (+$("ce-pmax").value || SCALE), weight: bonus ? "" : (+$("ce-pweight").value || "") }];
     openCourse(cur, true);
   };
   $("uEdit").querySelectorAll("[data-ptdel]").forEach(b => b.onclick = () => { grab(); cur.parts = cur.parts.filter(p => p.id !== b.dataset.ptdel); openCourse(cur, true); });
