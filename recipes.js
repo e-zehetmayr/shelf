@@ -9,6 +9,9 @@ const auth = A.getAuth(fbApp);
 const fdb = F.initializeFirestore(fbApp, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
 
 const $ = s => document.querySelector(s);
+/* release the offline cache when leaving the page, so the other page can use it */
+addEventListener("pagehide", () => { F.terminate(fdb).catch(() => {}); });
+addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 const CATS = ["Breakfast", "Starters", "Mains", "Pasta", "Sides & Sauces", "Salads", "Soups", "Baking", "Desserts", "Drinks", "Other"];
 const HUE = { Breakfast: "#f2b632", Starters: "#4f9d9a", "Sides & Sauces": "#9a7b4f", Mains: "#c4532d", Pasta: "#e6bf4f", Salads: "#5c9a3f", Soups: "#e07b39", Baking: "#b8814a", Desserts: "#d9668a", Drinks: "#3f8fbf", Other: "#8b8b8b" };
 const HEART = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.1 0 3.6 1.2 5.2 3 1.6-1.8 3.1-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg>';
@@ -43,7 +46,17 @@ A.onAuthStateChanged(auth, u => {
   uid = u.uid;
   rcol = F.collection(fdb, "users", uid, "recipes");
   shopRef = F.doc(fdb, "users", uid, "shopping", "current");
-  const lt = setTimeout(() => { if (!loaded) showMsg("Your recipes are taking a while to load. Check your connection."); }, 10000);
+  const lt = setTimeout(async () => {
+    if (loaded) return;
+    showMsg("Still loading… asking the server directly.");
+    try {
+      const s = await F.getDocsFromServer(rcol);
+      if (loaded) return;
+      loaded = true; recipes = s.docs.map(d => ({ ...d.data(), id: d.id })); route();
+    } catch (e) {
+      if (!loaded) $("#grid").innerHTML = `<div class="empty"><h2>Recipes couldn't load</h2><p>Error: ${esc(e.code || e.message || "unknown")}. Close the app fully and reopen it. If this keeps happening, send me this error.</p><button class="btn primary" onclick="location.reload()">Reload</button></div>`;
+    }
+  }, 8000);
   F.onSnapshot(rcol, s => {
     loaded = true; clearTimeout(lt);
     recipes = s.docs.map(d => ({ ...d.data(), id: d.id }));

@@ -16,6 +16,8 @@ const F = await import(FB + "firebase-firestore.js");
 const fbApp = initializeApp(firebaseConfig);
 const auth = A.getAuth(fbApp);
 const db = F.initializeFirestore(fbApp, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+addEventListener("pagehide", () => { F.terminate(db).catch(() => {}); });
+addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 
 /* ---------- constants & helpers ---------- */
 const TYPES = {
