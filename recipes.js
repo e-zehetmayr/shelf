@@ -6,7 +6,7 @@ const A = await import(FB + "firebase-auth.js");
 const F = await import(FB + "firebase-firestore.js");
 const fbApp = initializeApp(firebaseConfig);
 const auth = A.getAuth(fbApp);
-const fdb = F.initializeFirestore(fbApp, { localCache: F.persistentLocalCache() });
+const fdb = F.initializeFirestore(fbApp, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
 
 const $ = s => document.querySelector(s);
 const CATS = ["Breakfast", "Starters", "Mains", "Pasta", "Sides & Sauces", "Salads", "Soups", "Baking", "Desserts", "Drinks", "Other"];
@@ -164,8 +164,8 @@ function closeFridge() { $("#fridgeov").hidden = true; document.body.style.overf
 function route() {
   const m = location.hash.match(/^#r-([A-Za-z0-9_-]+)$/);
   const r = m && recipes.find(x => x.id === m[1]);
-  if (r && !selecting) { const changed = !current || current.id !== r.id; if (changed) { scale = 1; checked = new Set(); armed = false; logOpen = false; if (!tag) section = r.totry ? "totry" : "cooked"; } current = r; renderDetail(); $("#list").hidden = true; $("#detail").hidden = false; if (changed) window.scrollTo(0, 0); }
-  else { current = null; $("#detail").hidden = true; $("#list").hidden = false; renderList(); }
+  if (r && !selecting) { const changed = !current || current.id !== r.id; if (changed) { scale = 1; checked = new Set(); armed = false; logOpen = false; if (!tag) section = r.totry ? "totry" : "cooked"; } current = r; renderDetail(); $("#list").hidden = true; $("#detail").hidden = false; document.body.classList.add("detail"); if (changed) window.scrollTo(0, 0); }
+  else { current = null; $("#detail").hidden = true; $("#list").hidden = false; document.body.classList.remove("detail"); renderList(); }
 }
 function showMsg(t) { $("#grid").innerHTML = `<p class="msg">${esc(t)}</p>`; }
 function goList() { if (location.hash && location.hash !== "#") location.hash = ""; else route(); window.scrollTo(0, 0); }

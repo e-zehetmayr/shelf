@@ -9,9 +9,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Shelf">
-<meta name="theme-color" content="#d63a24">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="recipes.css">
 </head>
 <body>
@@ -19,7 +19,7 @@
   <div class="wrap">
     <nav class="appnav"><a href="./">Shelf</a><a href="recipes.html" aria-current="page">Recipes</a></nav>
     <div class="hrow">
-      <div><h1>Emilia's recipe box</h1><p>Everything I cook, in one place.</p></div>
+      <div><h1>Emilia's Recipes</h1><p>Everything I cook, in one place</p></div>
       <div class="hbtns"><button class="btn" data-plan>Week plan</button><button class="btn" data-fridge>What can I cook?</button><button class="btn" data-shop>Shopping list</button><button class="btn primary" data-new>+ New recipe</button></div>
     </div>
     <div class="tabs" id="tabs" role="toolbar" aria-label="Section"></div>
@@ -33,7 +33,7 @@
   <div class="wrap" id="list">
     <p class="count" id="count"></p>
     <div class="grid" id="grid"><p class="msg">Opening your recipe box…</p></div>
-    <p class="meta" style="margin-top:28px"><button class="linkbtn" data-importbox>Import from my Claude recipe box</button></p>
+    <p class="meta boxlink"><button class="linkbtn" data-importbox>Import from my Claude recipe box</button></p>
     <input type="file" id="boxIn" accept="application/json,.json" hidden>
   </div>
   <div id="detail" hidden></div>
