@@ -10,9 +10,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Shelf">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -39,8 +39,9 @@
 
 <div id="appView" hidden>
 <header class="band">
+  <nav class="appnav"><a href="./" aria-current="page">Shelf</a><a href="recipes.html">Recipes</a></nav>
   <h1>Emilia's Shelf</h1>
-  <p class="sub">Books, articles, series and films. Search, pick, done.</p>
+  <p class="sub">Books, articles, series and films</p>
   <div class="types" id="types" role="group" aria-label="Type"></div>
   <form class="addrow" id="addForm">
     <input id="q" placeholder="Search a book title" autocomplete="off" aria-label="Search">
@@ -67,6 +68,7 @@
 </div>
 
 <dialog id="dlg"><form class="dlg" id="edit"></form></dialog>
+<dialog id="pgDlg"><form class="dlg" id="pgForm"></form></dialog>
 <div class="toast" id="toast"><span id="toastMsg"></span><button id="undo" type="button">Undo</button></div>
 
 <script type="module" src="app.js"></script>

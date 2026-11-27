@@ -35,10 +35,11 @@ const newId = () => "i" + Date.now().toString(36) + Math.random().toString(36).s
 const isUrl = s => /^https?:\/\/\S+$/i.test(s.trim());
 
 let uid = null, itemsCol = null, userDoc = null, unsub = null;
-let items = [], meta = {}, type = "book", view = location.hash === "#stats" ? "stats" : "library";
+let items = [], meta = {}, type = "book", view = hashView();
 let status = "done", filt = "", ftype = "all", sort = "recent", statYear = new Date().getFullYear();
 let lastDel = null, cur = null, results = [];
 
+function hashView() { return location.hash === "#stats" ? "stats" : location.hash === "#review" ? "review" : "library"; }
 /* ---------- auth ---------- */
 const authMsg = e => ({
   "auth/invalid-credential": "Wrong email or password.",
@@ -125,7 +126,9 @@ function reminder() {
   } else if ($("banner").dataset.kind === "backup") banner("");
 }
 async function exportData() {
-  const data = JSON.stringify({ app: "emilias-shelf", exported: new Date().toISOString(), items }, null, 1);
+  let recipes = [];
+  try { recipes = (await F.getDocs(F.collection(db, "users", uid, "recipes"))).docs.map(d => ({ ...d.data(), id: d.id })); } catch (e) {}
+  const data = JSON.stringify({ app: "emilias-shelf", exported: new Date().toISOString(), items, recipes });
   const name = "shelf-backup-" + new Date().toISOString().slice(0, 10) + ".json";
   const file = new File([data], name, { type: "application/json" });
   try {
@@ -146,10 +149,17 @@ $("fileIn").onchange = async e => {
   try {
     const j = JSON.parse(await f.text());
     const list = (Array.isArray(j) ? j : j.items || []).filter(x => x && x.id && x.title);
-    if (!list.length) { flash("No entries found in that file."); return; }
-    banner("Restoring " + list.length + " entries…");
+    const recs = (Array.isArray(j.recipes) ? j.recipes : []).filter(x => x && x.id && x.title);
+    if (!list.length && !recs.length) { flash("No entries found in that file."); return; }
+    banner("Restoring…");
     await writeMany(list.map(x => ({ ...x, id: String(x.id) })));
-    banner(""); flash(list.length + " entries restored");
+    const rc = F.collection(db, "users", uid, "recipes");
+    for (let i = 0; i < recs.length; i += 20) {
+      const b = F.writeBatch(db);
+      for (const r of recs.slice(i, i + 20)) { const d = { ...r }; delete d.id; b.set(F.doc(rc, String(r.id)), d); }
+      await b.commit();
+    }
+    banner(""); flash(list.length + " entries and " + recs.length + " recipes restored");
   } catch (er) { banner(""); flash("That file couldn't be read."); }
 };
 
@@ -282,7 +292,8 @@ function drawEdit() {
   ${/^https:\/\//.test(cur.url) ? `<a href="${esc(cur.url)}" target="_blank" rel="noopener">Open article</a>` : ""}
   <div class="row2"><label>Status<select id="e-status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${k === cur.status ? " selected" : ""}>${v}</option>`).join("")}</select></label>
   <label id="l-fin">Date finished<input type="date" id="e-finished" value="${esc(cur.finished)}"></label></div>
-  <label id="l-prog">${cur.type === "series" ? "Where you are (e.g. S2 E5)" : cur.type === "book" ? "Current page" : "Progress"}<input id="e-progress" value="${esc(cur.progress)}"></label>
+  <div id="l-prog">${cur.type === "series" ? `<div class="row2"><label>Season<input id="e-season" type="number" min="0" inputmode="numeric" value="${esc(epOf(cur).s || "")}"></label><label>Episode<input id="e-episode" type="number" min="0" inputmode="numeric" value="${esc(epOf(cur).e || "")}"></label></div>` : cur.type === "book" ? `<label>Current page<input id="e-page" type="number" min="0" inputmode="numeric" value="${esc(cur.page || "")}"></label>` : ""}
+  <label>${cur.type === "series" || cur.type === "book" ? "Progress note (e.g. Paused)" : "Progress"}<input id="e-progress" value="${esc(/^S\d+\s*E\d+$/i.test(cur.progress || "") ? "" : cur.progress)}"></label></div>
   <div class="ratebox"><span class="meta">Rating</span><div class="rrow"><span id="rv"></span><button type="button" id="rclr">Clear</button></div><input type="range" id="e-rating" min="0" max="5" step="0.25" value="${+cur.rating || 0}" aria-label="Rating in quarter stars"></div>
   <label>Notes / takeaways<textarea id="e-notes">${esc(cur.notes)}</textarea></label>
   ${cur.description ? `<p class="meta" style="margin:0">${esc(cur.description)}</p>` : ""}
@@ -298,6 +309,8 @@ function drawEdit() {
 $("edit").onsubmit = e => {
   e.preventDefault();
   for (const k of ["title", "creator", "year", "genre", "length", "status", "finished", "progress", "notes"]) cur[k] = $("e-" + k).value.trim();
+  if ($("e-season")) { cur.season = +$("e-season").value || 0; cur.episode = +$("e-episode").value || 0; }
+  if ($("e-page")) { const p = +$("e-page").value || 0; if (p !== (+cur.page || 0)) cur.pageLog = [...(cur.pageLog || []), { d: Date.now(), p }].slice(-300); cur.page = p; }
   if (!cur.title) { $("e-title").focus(); return; }
   if (cur.status !== "done") cur.finished = "";
   const wasNew = cur.isNew; delete cur.isNew; cur.updated = Date.now();
@@ -320,36 +333,53 @@ function banner(t, btn, fn) {
 function render() {
   const cnt = s => items.filter(x => x.status === s).length;
   $("tabs").innerHTML = Object.entries(STATUS).map(([k, v]) => `<button class="tab" data-s="${k}" role="tab" aria-selected="${view === "library" && status === k}">${v}<small>${cnt(k)}</small></button>`).join("") +
-    `<button class="tab" data-s="stats" role="tab" aria-selected="${view === "stats"}">Stats</button>` +
+    `<button class="tab" data-s="stats" role="tab" aria-selected="${view !== "library"}">Stats</button>` +
     (view === "library" ? `<div class="tools"><input id="flt" placeholder="Filter" value="${esc(filt)}" aria-label="Filter"><select id="ft" aria-label="Type filter"><option value="all">All types</option>${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${k === ftype ? " selected" : ""}>${v.l}</option>`).join("")}</select><select id="so" aria-label="Sort"><option value="recent"${sort === "recent" ? " selected" : ""}>Recent</option><option value="rating"${sort === "rating" ? " selected" : ""}>Rating</option><option value="title"${sort === "title" ? " selected" : ""}>A–Z</option></select></div>` : "");
   if (view === "library") {
     $("flt").oninput = e => { filt = e.target.value; drawList(); };
     $("ft").onchange = e => { ftype = e.target.value; drawList(); };
     $("so").onchange = e => { sort = e.target.value; drawList(); };
     drawList();
-  } else drawStats();
+  } else if (view === "review") drawReview(); else drawStats();
 }
 function drawList() {
   const f = filt.toLowerCase();
   const l = items.filter(x => x.status === status && (ftype === "all" || x.type === ftype) && (!f || [x.title, x.creator, x.genre, x.notes].join(" ").toLowerCase().includes(f)));
   l.sort(sort === "rating" ? (a, b) => (b.rating || 0) - (a.rating || 0) : sort === "title" ? (a, b) => a.title.localeCompare(b.title)
     : (a, b) => (b.finished || "").localeCompare(a.finished || "") || (b.updated || b.added || 0) - (a.updated || a.added || 0));
-  $("main").innerHTML = l.length ? `<div class="grid">${l.map(x => {
+  const gy = new Date().getFullYear();
+  $("main").innerHTML = (meta.goals && meta.goals[gy] ? goalHtml(gy, false) : "") + (l.length ? `<div class="grid">${l.map(x => {
     const t = TYPES[x.type] || TYPES.book, cv = safeImg(x.cover);
     const fin = x.status === "done" && x.finished ? new Date(x.finished + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
-    return `<button class="stub" data-id="${esc(x.id)}"><span class="spine" style="background:${t.c}">${t.l}</span><span class="body">${cv ? `<img class="cover" src="${esc(cv)}" alt="" loading="lazy">` : ""}<span class="txt"><b>${esc(x.title)}</b><span class="meta">${esc([x.creator, x.year].filter(Boolean).join(" · "))}</span>${x.rating ? `<div class="stars">${stars(x.rating)}</div>` : ""}${x.status === "progress" && x.progress ? `<div class="prog">${/^paused$/i.test(x.progress) ? "Paused" : "At " + esc(x.progress)}</div>` : ""}${fin ? `<div class="prog meta">Finished ${esc(fin)}</div>` : ""}</span></span></button>`;
+    const moods = moodsOf(x).slice(0, 2);
+    return `<div class="stub" role="button" tabindex="0" data-id="${esc(x.id)}">${cv ? `<img class="cover" src="${esc(cv)}" alt="" loading="lazy">` : genCover(x, t)}<span class="txt"><b>${esc(x.title)}</b><span class="meta">${esc([x.creator, x.year].filter(Boolean).join(" · "))}</span><span class="pills"><span class="pill" style="--c:${t.c}">${t.l}</span>${x.genre ? `<span class="pill n">${esc(x.genre)}</span>` : ""}${moods.map(m => `<span class="pill n">${esc(m)}</span>`).join("")}</span>${x.rating ? `<div class="stars">${stars(x.rating)}</div>` : ""}${x.status === "progress" ? progressHtml(x) : ""}${fin ? `<div class="prog">Finished ${esc(fin)}</div>` : ""}</span></div>`;
   }).join("")}</div>`
-    : `<p class="empty">${items.length ? "Nothing here with these filters." : "Your shelf is empty. Pick a type above and search for the last thing you finished."}</p>`;
+    : `<p class="empty">${items.length ? "Nothing here with these filters." : "Your shelf is empty. Pick a type above and search for the last thing you finished."}</p>`);
 }
-$("main").onclick = e => { const b = e.target.closest("[data-id]"); if (b) openOld(b.dataset.id); };
+$("main").onclick = e => {
+  const a = e.target.closest("[data-act]");
+  if (a) { e.stopPropagation(); cardAct(a.dataset.act, a.closest("[data-id]").dataset.id); return; }
+  if (e.target.closest("#goalEdit,#goalSave,#goalIn,[data-go]")) return;
+  const b = e.target.closest("[data-id]"); if (b) openOld(b.dataset.id);
+};
+$("main").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches(".stub")) { e.preventDefault(); openOld(e.target.dataset.id); } });
 $("tabs").onclick = e => {
   const b = e.target.closest("[data-s]"); if (!b) return;
   if (b.dataset.s === "stats") { view = "stats"; location.hash = "stats"; }
   else { view = "library"; status = b.dataset.s; if (location.hash) history.replaceState(null, "", location.pathname); }
   render();
 };
-addEventListener("hashchange", () => { view = location.hash === "#stats" ? "stats" : "library"; render(); });
+addEventListener("hashchange", () => { view = hashView(); render(); });
 
+function moodsOf(x) { const m = String(x.description || "").match(/Moods:\s*(.*?)(?:,\s*pace:|$)/i); return m ? m[1].split(",").map(v => v.trim()).filter(Boolean) : []; }
+function genCover(x, t) { const words = String(x.title || "").split(/\s+/).slice(0, 6).join(" "); let h = 0; for (const ch of String(x.title || "")) h = (h * 31 + ch.charCodeAt(0)) | 0; const c = PAL[Math.abs(h) % 7]; return `<span class="gen" style="--c:${c}" aria-hidden="true">${esc(words)}</span>`; }
+const PAL = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)", "var(--c7)", "var(--c8)"];
+function donut(entries, colors) {
+  const tot = entries.reduce((s, e) => s + e[1], 0) || 1; let acc = 0; const R = 50, C = 2 * Math.PI * R;
+  const arcs = entries.map((e, i) => { const len = e[1] / tot * C; const seg = `<circle r="${R}" cx="60" cy="60" fill="none" stroke="${colors[i % colors.length]}" stroke-width="20" stroke-dasharray="${Math.max(0, len - 1.5)} ${C}" stroke-dashoffset="${-acc}" transform="rotate(-90 60 60)"/>`; acc += len; return seg; }).join("");
+  return `<div class="donutwrap"><svg class="donut" viewBox="0 0 120 120" role="img" aria-label="Donut chart">${arcs}</svg><div class="leg">${entries.map((e, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${esc(e[0])}<em>${Math.round(e[1] / tot * 100)}%</em></span>`).join("")}</div></div>`;
+}
+function topN(arr, n) { const m = {}; arr.forEach(v => { if (v) m[v] = (m[v] || 0) + 1; }); const e = Object.entries(m).sort((a, b) => b[1] - a[1]); if (e.length <= n) return e; const rest = e.slice(n - 1).reduce((s, x) => s + x[1], 0); return [...e.slice(0, n - 1), ["other", rest]]; }
 function drawStats() {
   const done = items.filter(x => x.status === "done" && x.finished);
   const years = [...new Set(done.map(x => +x.finished.slice(0, 4)))].sort((a, b) => b - a);
@@ -359,15 +389,166 @@ function drawStats() {
   const rated = y.filter(x => +x.rating);
   const avg = rated.length ? (rated.reduce((s, x) => s + +x.rating, 0) / rated.length).toFixed(2) : "–";
   const pages = y.filter(x => x.type === "book").reduce((s, x) => s + (parseInt(x.length) || 0), 0);
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((m, i) => ({ m, l: y.filter(x => +x.finished.slice(5, 7) === i + 1) }));
-  const max = Math.max(1, ...months.map(m => m.l.length));
-  const g = {}; y.forEach(x => { const k = (x.genre || "").trim().toLowerCase(); if (k) g[k] = (g[k] || 0) + 1; });
-  const top = Object.entries(g).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const MN = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+  const months = MN.map((m, i) => y.filter(x => +x.finished.slice(5, 7) === i + 1));
+  const max = Math.max(1, ...months.map(l => l.length));
   const plural = { book: "Books", article: "Articles", series: "Series", movie: "Films" };
-  $("main").innerHTML = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px"><h2 style="margin:0">${y.length} finished in ${statYear}</h2><select id="yr" aria-label="Year" style="min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px">${years.map(v => `<option${v === statYear ? " selected" : ""}>${v}</option>`).join("")}</select></div>
-  <div class="kpis">${Object.entries(TYPES).map(([k, v]) => `<div class="kpi" style="--c:${v.c}"><big>${by(k)}</big>${plural[k]}</div>`).join("")}<div class="kpi"><big>${avg}</big>Average rating</div><div class="kpi"><big>${pages.toLocaleString("en-GB")}</big>Pages read</div></div>
-  <h2>By month</h2><div class="legend">${Object.values(TYPES).map(v => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${v.c};margin-right:6px"></i>${v.l}</span>`).join("")}</div>
-  <div class="bars">${months.map(m => `<div class="bar"><span>${m.m}</span><div style="background:none"><span style="display:flex;width:${m.l.length / max * 100}%;border-radius:4px;overflow:hidden">${Object.entries(TYPES).map(([k, v]) => { const n = m.l.filter(x => x.type === k).length; return n ? `<span style="width:${n / m.l.length * 100}%;background:${v.c}"></span>` : ""; }).join("")}</span></div><em>${m.l.length || ""}</em></div>`).join("")}</div>
-  <h2>Top genres</h2>${top.length ? `<div class="bars">${top.map(([k, n]) => `<div class="bar" style="grid-template-columns:8em minmax(0,1fr) 2em"><span>${esc(k)}</span><div><span style="width:${n / top[0][1] * 100}%;background:var(--ink)"></span></div><em>${n}</em></div>`).join("")}</div>` : `<p class="meta">Genres appear once you finish things with a genre this year.</p>`}`;
+  const nb = by("book");
+  const types = Object.entries(TYPES).map(([k, v]) => [plural[k], by(k), v.c]).filter(e => e[1]);
+  const genres = topN(y.map(x => (x.genre || "").trim().toLowerCase()), 6);
+  const moods = topN(y.flatMap(x => moodsOf(x)), 7);
+  const ratingsE = [["5", 0], ["4–4.75", 0], ["3–3.75", 0], ["below 3", 0]]; rated.forEach(x => { const r = +x.rating; ratingsE[r >= 5 ? 0 : r >= 4 ? 1 : r >= 3 ? 2 : 3][1]++; });
+  $("main").innerHTML = `<div class="statshead"><span class="meta">Your stats</span><select id="yr" aria-label="Year">${years.map(v => `<option${v === statYear ? " selected" : ""}>${v}</option>`).join("")}</select></div>
+  <p class="headline">You finished ${nb} book${nb === 1 ? "" : "s"}${pages ? ` and ${pages.toLocaleString("en-GB")} pages` : ""} <em>in ${statYear}</em></p>
+  <div class="kpis">${Object.entries(TYPES).filter(([k]) => k === "book" || by(k)).map(([k, v]) => `<div class="kpi" style="--c:${v.c}"><big>${by(k)}</big>${plural[k]}</div>`).join("")}${pages ? `<div class="kpi" style="--c:var(--c3)"><big>${pages.toLocaleString("en-GB")}</big>Pages</div>` : ""}<div class="kpi" style="--c:var(--star)"><big>${avg}</big>Average rating</div></div>
+  <div class="charts">
+    <div class="chart"><h3>Finished per month</h3><div class="cols12">${months.map(l => `<div style="height:${Math.max(2, l.length / max * 100)}%;background:${l.length ? "none" : ""}" title="${l.length}">${Object.entries(TYPES).map(([k, v]) => { const n = l.filter(x => x.type === k).length; return n ? `<span style="height:${n / l.length * 100}%;background:${v.c}"></span>` : ""; }).join("")}</div>`).join("")}</div><div class="mlab">${MN.map(m => `<span>${m}</span>`).join("")}</div><div class="legend">${Object.values(TYPES).map(v => `<span><i style="background:${v.c}"></i>${v.l}</span>`).join("")}</div></div>
+    ${types.length > 1 ? `<div class="chart"><h3>What you finished</h3>${donut(types.map(e => [e[0], e[1]]), types.map(e => e[2]))}</div>` : ""}
+    ${moods.length ? `<div class="chart"><h3>Moods</h3>${donut(moods, PAL)}</div>` : ""}
+    ${genres.length ? `<div class="chart"><h3>Genres</h3>${donut(genres, PAL)}</div>` : ""}
+    ${rated.length ? `<div class="chart"><h3>Your ratings</h3>${donut(ratingsE.filter(e => e[1]), ["var(--c2)", "var(--c4)", "var(--c3)", "var(--c8)"])}</div>` : ""}
+  </div>`;
   $("yr").onchange = e => { statYear = +e.target.value; drawStats(); };
+  $("main").insertAdjacentHTML("afterbegin", goalHtml(statYear, true));
+  $("main").insertAdjacentHTML("beforeend", `<p style="margin:24px 0 0"><button type="button" class="pri" data-go="review">See ${statYear} in review</button></p>`);
+  bindGoal();
 }
+
+
+/* ---------- progress: episodes & pages ---------- */
+function epOf(x) {
+  if (x.season || x.episode) return { s: +x.season || 0, e: +x.episode || 0 };
+  const m = String(x.progress || "").match(/S\s*(\d+)\s*E\s*(\d+)/i);
+  return m ? { s: +m[1], e: +m[2] } : { s: 0, e: 0 };
+}
+function progressHtml(x) {
+  const note = x.progress && !/^S\s*\d+\s*E\s*\d+$/i.test(x.progress) && !/^\d+$/.test(x.progress) ? `<div class="prog">${esc(/^paused$/i.test(x.progress) ? "Paused" : x.progress)}</div>` : "";
+  if (x.type === "series") {
+    const { s, e } = epOf(x);
+    return `${note}<div class="prog">${s || e ? `Season ${s || 1} · episode ${e}` : "Not started"}</div><div class="qa"><button type="button" data-act="ep">+1 episode</button><button type="button" data-act="season">New season</button></div>`;
+  }
+  if (x.type === "book") {
+    const p = +x.page || (/^\d+$/.test(x.progress || "") ? +x.progress : 0), tot = parseInt(x.length) || 0;
+    const pct = tot && p ? Math.min(100, Math.round(p / tot * 100)) : 0;
+    return `${note}${p ? `<div class="prog">Page ${p}${tot ? ` of ${tot} · ${pct}%` : ""}</div>` : ""}${tot && p ? `<div class="pbar"><span style="width:${pct}%"></span></div>` : ""}<div class="qa"><button type="button" data-act="page">Update page</button></div>`;
+  }
+  return note;
+}
+function cardAct(act, id) {
+  const it = items.find(x => x.id === id); if (!it) return;
+  if (act === "ep") { const { s, e } = epOf(it); const n = { ...it, season: s || 1, episode: e + 1, progress: "", updated: Date.now() }; put(n); flash(`Season ${n.season} · episode ${n.episode}`); }
+  else if (act === "season") { const { s } = epOf(it); const n = { ...it, season: (s || 1) + 1, episode: 0, progress: "", updated: Date.now() }; put(n); flash(`Season ${n.season} up next`); }
+  else if (act === "page") openPage(it);
+}
+let pgItem = null;
+function openPage(it) {
+  pgItem = it; const tot = parseInt(it.length) || "";
+  $("pgForm").innerHTML = `<h2 style="margin:0">${esc(it.title)}</h2>
+  <div class="row2"><label>Page you're on<input id="pg-p" type="number" min="0" inputmode="numeric" value="${esc(it.page || "")}"></label><label>Total pages<input id="pg-t" type="number" min="0" inputmode="numeric" value="${esc(tot)}"></label></div>
+  <p class="meta" id="pg-info" style="margin:0"></p>
+  <div class="acts"><button type="button" class="del" id="pg-done" style="margin-right:auto;color:var(--ink)">I finished it</button><button type="button" id="pg-cancel">Cancel</button><button class="pri" type="submit">Save</button></div>`;
+  const info = () => { const p = +$("pg-p").value || 0, t = +$("pg-t").value || 0; $("pg-info").textContent = p && t ? `${Math.min(100, Math.round(p / t * 100))}% · ${Math.max(0, t - p)} pages to go` : ""; };
+  $("pg-p").oninput = info; $("pg-t").oninput = info; info();
+  $("pg-cancel").onclick = () => $("pgDlg").close();
+  $("pg-done").onclick = () => {
+    const t = +$("pg-t").value || parseInt(pgItem.length) || 0;
+    put({ ...pgItem, status: "done", finished: new Date().toISOString().slice(0, 10), page: t || pgItem.page || 0, length: t ? String(t) : pgItem.length, progress: "", updated: Date.now() });
+    $("pgDlg").close(); flash("Moved to Done. Open it to add your rating.");
+  };
+  $("pgDlg").showModal(); setTimeout(() => $("pg-p").select(), 30);
+}
+$("pgForm").onsubmit = e => {
+  e.preventDefault(); if (!pgItem) return;
+  const p = +$("pg-p").value || 0, t = +$("pg-t").value || 0;
+  const n = { ...pgItem, page: p, length: t ? String(t) : pgItem.length, updated: Date.now() };
+  if (/^\d+$/.test(n.progress || "")) n.progress = "";
+  if (p !== (+pgItem.page || 0)) n.pageLog = [...(pgItem.pageLog || []), { d: Date.now(), p }].slice(-300);
+  put(n); $("pgDlg").close();
+};
+
+/* ---------- reading goal ---------- */
+function goalHtml(y, editable) {
+  const goal = meta.goals && +meta.goals[y] || 0;
+  const n = items.filter(x => x.type === "book" && x.status === "done" && (x.finished || "").startsWith(String(y))).length;
+  if (!goal) return editable ? `<div class="goal"><div><b>Reading goal for ${y}</b><p class="meta" style="margin:2px 0 0">How many books do you want to read this year?</p></div><div class="goalrow"><input id="goalIn" type="number" min="1" inputmode="numeric" placeholder="e.g. 40" aria-label="Reading goal"><button type="button" class="pri" id="goalSave">Set goal</button></div></div>` : "";
+  const now = new Date(), cy = now.getFullYear();
+  let line;
+  if (y < cy) line = n >= goal ? `Goal reached, ${n} of ${goal}` : `${n} of ${goal}, ${goal - n} short`;
+  else {
+    const start = new Date(y, 0, 1), end = new Date(y + 1, 0, 1), frac = (now - start) / (end - start);
+    const diff = Math.round(n - goal * frac);
+    line = n >= goal ? `Goal reached! ${n} books so far` : diff > 0 ? `${diff} book${diff === 1 ? "" : "s"} ahead of schedule` : diff < 0 ? `${-diff} book${diff === -1 ? "" : "s"} behind schedule` : "Right on schedule";
+  }
+  const pct = Math.min(100, Math.round(n / goal * 100));
+  return `<div class="goal"><div class="goaltop"><b>${n} of ${goal} books in ${y}</b><span class="meta">${esc(line)}</span>${editable ? `<button type="button" class="linkbtn" id="goalEdit">Change</button>` : ""}</div><div class="pbar big"><span style="width:${pct}%"></span></div></div>`;
+}
+function bindGoal() {
+  const save = () => { const v = +$("goalIn").value; if (v > 0) F.setDoc(userDoc, { goals: { [statYear]: v } }, { merge: true }).catch(() => flash("Couldn't save the goal.")); meta = { ...meta, goals: { ...(meta.goals || {}), [statYear]: v } }; drawStats(); };
+  if ($("goalSave")) { $("goalSave").onclick = save; $("goalIn").onkeydown = e => { if (e.key === "Enter") save(); }; }
+  if ($("goalEdit")) $("goalEdit").onclick = () => { const g = meta.goals[statYear]; meta = { ...meta, goals: { ...meta.goals, [statYear]: 0 } }; drawStats(); $("goalIn").value = g; $("goalIn").focus(); };
+}
+
+/* ---------- year in review ---------- */
+function reviewData(y) {
+  const d = items.filter(x => x.status === "done" && (x.finished || "").startsWith(String(y)));
+  const by = k => d.filter(x => x.type === k);
+  const books = by("book"), films = by("movie"), series = by("series"), arts = by("article");
+  const pages = books.reduce((s, x) => s + (parseInt(x.length) || 0), 0);
+  const filmMin = films.reduce((s, x) => s + (parseInt(x.length) || 0), 0);
+  const rated = d.filter(x => +x.rating);
+  const avg = rated.length ? (rated.reduce((s, x) => s + +x.rating, 0) / rated.length).toFixed(2) : "";
+  const top = rated.slice().sort((a, b) => b.rating - a.rating || (b.finished || "").localeCompare(a.finished || "")).slice(0, 5);
+  const cnt = arr => { const m = {}; arr.forEach(v => { if (v) m[v] = (m[v] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1])[0]; };
+  const genre = cnt(d.map(x => (x.genre || "").toLowerCase().trim()));
+  const author = cnt(books.map(x => (x.creator || "").split(",")[0].trim()));
+  const mNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const month = cnt(d.map(x => mNames[+x.finished.slice(5, 7) - 1]));
+  const longest = books.filter(x => parseInt(x.length)).sort((a, b) => parseInt(b.length) - parseInt(a.length))[0];
+  const sorted = d.slice().sort((a, b) => a.finished.localeCompare(b.finished));
+  const goal = meta.goals && +meta.goals[y] || 0;
+  return { y, d, books, films, series, arts, pages, filmMin, avg, top, genre, author, month, longest, first: sorted[0], last: sorted[sorted.length - 1], goal };
+}
+function drawReview() {
+  const r = reviewData(statYear);
+  const tile = (n, l, c) => `<div class="kpi" style="--c:${c}"><big>${esc(n)}</big>${esc(l)}</div>`;
+  const fact = (l, v) => v ? `<div class="fact"><span class="meta">${esc(l)}</span><b>${esc(v)}</b></div>` : "";
+  $("main").innerHTML = !r.d.length ? `<p class="empty">Nothing finished in ${r.y} yet.</p><p><button type="button" data-go="stats">Back to stats</button></p>` : `
+  <div class="review">
+    <p style="margin:8px 0 0"><button type="button" class="linkbtn" data-go="stats">← Back to stats</button></p>
+    <p class="headline" style="margin-top:12px">${r.y} in review</p>
+    <p class="sub">${r.d.length} things finished${r.goal ? ` · reading goal ${r.books.length >= r.goal ? "reached" : `${r.books.length} of ${r.goal}`}` : ""}</p>
+    <div class="kpis">${tile(r.books.length, "Books", "var(--book)")}${tile(r.films.length, "Films", "var(--movie)")}${tile(r.series.length, "Series", "var(--series)")}${tile(r.arts.length, "Articles", "var(--article)")}${r.pages ? tile(r.pages.toLocaleString("en-GB"), "Pages read", "var(--ink)") : ""}${r.filmMin ? tile(Math.round(r.filmMin / 60), "Hours of film", "var(--ink)") : ""}</div>
+    ${r.top.length ? `<h2>Your favourites</h2><ol class="toplist">${r.top.map((x, i) => { const t = TYPES[x.type] || TYPES.book, cv = safeImg(x.cover); return `<li><span class="num">${i + 1}</span>${cv ? `<img class="cover" src="${esc(cv)}" alt="" style="width:44px;height:66px">` : genCover(x, t).replace('class="gen"', 'class="gen" style="width:44px;height:66px;font-size:7px"')}<span style="display:grid;gap:2px"><b>${esc(x.title)}</b><span class="meta">${esc(x.creator || t.l)}</span><span class="stars">${stars(x.rating)}</span></span></li>`; }).join("")}</ol>` : ""}
+    <div class="facts">${fact("Average rating", r.avg)}${fact("Favourite author", r.author && r.author[1] > 1 ? `${r.author[0]} (${r.author[1]} books)` : "")}${fact("Top genre", r.genre ? r.genre[0] : "")}${fact("Busiest month", r.month ? `${r.month[0]} (${r.month[1]})` : "")}${fact("Longest book", r.longest ? `${r.longest.title}, ${r.longest.length} pages` : "")}${fact("First of the year", r.first ? r.first.title : "")}${fact("Most recent", r.last ? r.last.title : "")}</div>
+    <p><button type="button" class="pri" id="revImg">Save as image</button></p>
+  </div>`;
+  if ($("revImg")) $("revImg").onclick = () => reviewImage(r);
+}
+async function reviewImage(r) {
+  try { await document.fonts.ready; } catch (e) {}
+  const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  g.fillStyle = "#121214"; g.fillRect(0, 0, W, H);
+  const cols = ["#6c8cff", "#c084fc", "#ff8a5b", "#f2b84b"];
+  cols.forEach((col, i) => { g.fillStyle = col; g.fillRect(80 + i * 46, 80, 30, 120 - i * 14); });
+  g.fillStyle = "#f1efe9"; g.font = '700 96px Inter, system-ui, sans-serif'; g.fillText(`${r.y} in review`, 80, 330);
+  g.font = '500 34px Inter, system-ui, sans-serif'; g.fillStyle = "#a29eab"; g.fillText("Emilia's Shelf", 80, 385);
+  const tiles = [[r.books.length, "books", cols[0]], [r.films.length, "films", cols[3]], [r.series.length, "series", cols[2]], [r.pages ? r.pages.toLocaleString("en-GB") : r.arts.length, r.pages ? "pages" : "articles", r.pages ? "#f1efe9" : cols[1]]];
+  tiles.forEach(([n, l, col], i) => { const x = 80 + (i % 2) * 470, y = 450 + Math.floor(i / 2) * 200; g.fillStyle = "#1b1b1f"; g.fillRect(x, y, 450, 180); g.fillStyle = col; g.fillRect(x, y, 450, 8); g.fillStyle = "#f1efe9"; g.font = '700 88px Inter, system-ui, sans-serif'; g.fillText(String(n), x + 30, y + 115); g.font = '500 32px Inter, system-ui, sans-serif'; g.fillStyle = "#a29eab"; g.fillText(l, x + 30, y + 158); });
+  let y = 920; g.fillStyle = "#f1efe9"; g.font = '700 48px Inter, system-ui, sans-serif'; if (r.top.length) { g.fillText("Favourites", 80, y); y += 20; }
+  g.font = '500 34px Inter, system-ui, sans-serif';
+  const fit = (t, w) => { let s = t; while (g.measureText(s).width > w && s.length > 4) s = s.slice(0, -2); return s === t ? t : s.trim() + "…"; };
+  r.top.slice(0, 4).forEach((x, i) => { y += 58; g.fillStyle = "#e4412b"; g.fillText(String(+x.rating), 80, y); g.fillStyle = "#f1efe9"; g.fillText(fit(x.title, 780), 190, y); });
+  y = Math.max(y + 80, 1230); g.fillStyle = "#a29eab"; g.font = '500 30px Inter, system-ui, sans-serif';
+  g.fillText(fit([r.genre ? "Top genre: " + r.genre[0] : "", r.month ? "Busiest month: " + r.month[0] : ""].filter(Boolean).join("   ·   "), 920), 80, Math.min(y, 1270));
+  const blob = await new Promise(res => c.toBlob(res, "image/png"));
+  const file = new File([blob], `shelf-${r.y}-in-review.png`, { type: "image/png" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); }
+  } catch (e) { if (e.name !== "AbortError") flash("Couldn't save the image."); }
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-go]"); if (!b) return;
+  if (b.dataset.go === "review") { view = "review"; location.hash = "review"; } else { view = "stats"; location.hash = "stats"; }
+  render(); scrollTo(0, 0);
+});
