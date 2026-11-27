@@ -175,4 +175,45 @@ body:not(.rec) .visitadd button{grid-column:1/-1}
 body:not(.rec) #pNote:not([hidden]){display:block}
 body:not(.rec) .tiles-light{filter:grayscale(1) contrast(.92) brightness(1.06)}
 body:not(.rec) .tiles-dark{filter:invert(1) hue-rotate(180deg) grayscale(.85) brightness(.82) contrast(.92)}
+body:not(.rec) .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+body:not(.rec) .exams{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px}
+body:not(.rec) .exam{display:grid;gap:3px;text-align:left;border-radius:16px;padding:14px 16px;background:var(--surface);border:0;border-left:4px solid var(--c);min-height:0;font-weight:400;height:auto;cursor:pointer}
+body:not(.rec) .exam big{font-size:24px;font-weight:700;letter-spacing:-.02em}
+body:not(.rec) .exam b{font-weight:600}
+body:not(.rec) .todos,body:not(.rec) .sessions,body:not(.rec) .topics{list-style:none;margin:0;padding:0}
+body:not(.rec) .todo,body:not(.rec) .sess,body:not(.rec) .topics li{display:flex;align-items:flex-start;gap:8px;border-bottom:1px solid var(--line)}
+body:not(.rec) .todo label,body:not(.rec) .sess label,body:not(.rec) .topics label{display:flex;gap:12px;align-items:flex-start;padding:12px 0;flex:1;cursor:pointer}
+body:not(.rec) .todo input[type=checkbox],body:not(.rec) .sess input[type=checkbox],body:not(.rec) .topics input[type=checkbox]{width:20px;height:20px;margin-top:2px;accent-color:var(--ink);flex:none}
+body:not(.rec) .todo label>span,body:not(.rec) .sess label>span{display:grid;gap:2px}
+body:not(.rec) .todo b,body:not(.rec) .sess b{font-weight:600}
+body:not(.rec) .todo.done b,body:not(.rec) .sess.done b,body:not(.rec) .topics input:checked+span{text-decoration:line-through;color:var(--mute)}
+body:not(.rec) .x{border:0;background:none;color:var(--mute);font-size:20px;min-height:44px;padding:0 6px}
+body:not(.rec) .late{color:#e5484d;font-weight:600}
+body:not(.rec) .todoadd{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;margin:4px 0 10px}
+body:not(.rec) .todoadd input,body:not(.rec) .todoadd select,body:not(.rec) .sessadd input,body:not(.rec) .sessadd select,body:not(.rec) .exadd input,body:not(.rec) .exadd select,body:not(.rec) .tpadd input{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:var(--surface);color:var(--ink);font-size:16px}
+@media(max-width:700px){body:not(.rec) .todoadd{grid-template-columns:1fr 1fr}
+body:not(.rec) .todoadd input:first-child{grid-column:1/-1}
+body:not(.rec) .todoadd button{grid-column:1/-1}
+}
+body:not(.rec) .wknav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0}
+body:not(.rec) .wknav b{font-size:15px;text-align:center}
+body:not(.rec) .wknav button{min-width:44px;font-size:20px}
+body:not(.rec) .day{border-top:1px solid var(--line);padding:12px 0}
+body:not(.rec) .day.today{background:var(--surface);border-radius:12px;padding:12px;border-top:0;margin:4px -12px}
+body:not(.rec) .dayhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+body:not(.rec) .dayhead b{font-size:15px}
+body:not(.rec) .dayhead span{color:var(--mute);font-size:13px;margin-left:6px;font-weight:400}
+body:not(.rec) .dayhead .linkbtn{text-decoration:none;color:var(--ink)}
+body:not(.rec) .exday{margin-top:8px;padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--c) 18%,transparent);font-size:13px;font-weight:600}
+body:not(.rec) .sessadd{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+body:not(.rec) .sessadd input{grid-column:1/-1}
+body:not(.rec) .sessadd button{min-height:44px}
+body:not(.rec) .exadd{display:grid;grid-template-columns:auto 1fr auto;gap:6px;margin-top:6px}
+body:not(.rec) .exadd #ce-exnote{grid-column:1/3}
+body:not(.rec) .tpadd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-top:6px}
+body:not(.rec) .topics label span{font-size:14px;font-weight:400;color:var(--ink)}
+body:not(.rec) .graderow{display:flex;gap:10px;align-items:center}
+body:not(.rec) .graderow select{flex:1}
+body:not(.rec) .inl{display:flex!important;flex-direction:row;align-items:center;gap:8px;font-weight:500!important;color:var(--ink)!important}
+body:not(.rec) .inl input{min-height:0!important;width:18px;height:18px;accent-color:var(--ink)}
 

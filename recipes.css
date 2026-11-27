@@ -185,4 +185,8 @@ body.rec .row3 label:first-child{grid-column:1/-1}
 }
 body.rec.detail .tabs,body.rec.detail .search,body.rec.detail .chips,body.rec.detail .hbtns{display:none!important}
 body.rec #impMsg{background:var(--surface);border-radius:12px;padding:10px 14px;margin:0 0 14px;color:var(--ink)}
+body.rec .freemeal{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;background:var(--surface);border-radius:14px;padding:12px}
+body.rec .freemeal .f input{background:var(--bg)}
+body.rec .meal.free{grid-template-columns:minmax(0,1fr) 36px}
+body.rec .meal.free span{font-weight:500;color:var(--mute)}
 

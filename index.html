@@ -43,7 +43,7 @@
 
 <div id="appView" hidden>
 <header class="band">
-  <nav class="appnav"><a href="#shelf" aria-current="page">Shelf</a><a href="#recipes">Recipes</a><a href="#places">Places</a></nav>
+  <nav class="appnav"><a href="#shelf" aria-current="page">Shelf</a><a href="#recipes">Recipes</a><a href="#places">Places</a><a href="#uni">Uni</a></nav>
   <div class="titlerow"><div><h1>Emilia's Shelf</h1>
   <p class="sub">Books, articles, series and films</p></div><button type="button" id="bStats" class="statsbtn" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="8" width="3" height="7" rx="1" fill="currentColor"/><rect x="6.5" y="4" width="3" height="11" rx="1" fill="currentColor"/><rect x="12" y="1" width="3" height="14" rx="1" fill="currentColor"/></svg>Stats</button></div>
   <p class="note" id="sync" hidden></p>
@@ -76,7 +76,7 @@
 <div id="recipesApp" hidden>
 <header class="band">
   <div class="wrap">
-    <nav class="appnav"><a href="#shelf">Shelf</a><a href="#recipes" aria-current="page">Recipes</a><a href="#places">Places</a></nav>
+    <nav class="appnav"><a href="#shelf">Shelf</a><a href="#recipes" aria-current="page">Recipes</a><a href="#places">Places</a><a href="#uni">Uni</a></nav>
     <div class="hrow">
       <div><h1>Emilia's Recipes</h1><p>Everything I cook, in one place</p></div>
       <div class="hbtns"><button class="btn" data-plan>Week plan</button><button class="btn" data-fridge>What can I cook?</button><button class="btn" data-shop>Shopping list</button><button class="btn primary" data-new>+ New recipe</button></div>
@@ -151,6 +151,8 @@
 <div class="ov" id="pickov" hidden>
   <div class="sheet">
     <div class="shead"><h2 id="pickTitle">Add to Monday</h2><button type="button" class="btn ghost" data-pickclose>Close</button></div>
+    <form class="freemeal" id="freeForm"><label class="f" style="margin:0">Without a recipe<input id="freeIn" autocomplete="off" placeholder="e.g. Pasta with pesto, toast, eating out"></label><button type="submit" class="btn primary">Add</button></form>
+    <p class="meta" style="margin:14px 0 6px">Or pick one of your recipes:</p>
     <label class="f">Search<input id="pickSearch" type="search" autocomplete="off" placeholder="Recipe name, ingredient or tag"></label>
     <div id="pickList"></div>
   </div>
@@ -189,7 +191,7 @@
 
 <div id="placesApp" hidden>
 <header class="band">
-  <nav class="appnav"><a href="#shelf">Shelf</a><a href="#recipes">Recipes</a><a href="#places" aria-current="page">Places</a></nav>
+  <nav class="appnav"><a href="#shelf">Shelf</a><a href="#recipes">Recipes</a><a href="#places" aria-current="page">Places</a><a href="#uni">Uni</a></nav>
   <div class="titlerow"><div><h1>Emilia's Places</h1>
   <p class="sub">Restaurants, cafés and bars</p></div><button type="button" id="pNear" class="statsbtn"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a4.6 4.6 0 0 0-4.6 4.6c0 3.3 4.6 8.4 4.6 8.4s4.6-5.1 4.6-8.4A4.6 4.6 0 0 0 8 1.5Zm0 6.4a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6Z" fill="currentColor"/></svg>Near me</button></div>
   <form class="addrow" id="pForm"><input id="pQ" placeholder="Search a restaurant, café or bar" autocomplete="off" aria-label="Search places"><button class="pri" type="submit">Find</button></form>
@@ -201,6 +203,18 @@
 <main class="band" id="pList"></main>
 <dialog id="pDlg"><form class="dlg" id="pEdit"></form></dialog>
 <div class="toast" id="pToast"><span id="pToastMsg"></span></div>
+</div>
+
+<div id="uniApp" hidden>
+<header class="band">
+  <nav class="appnav"><a href="#shelf">Shelf</a><a href="#recipes">Recipes</a><a href="#places">Places</a><a href="#uni" aria-current="page">Uni</a></nav>
+  <div class="titlerow"><div><h1>Emilia's Uni</h1>
+  <p class="sub">Bocconi · BIEM</p></div></div>
+</header>
+<nav class="tabs"><div class="band"><div class="tabrow" id="uTabs"></div></div></nav>
+<main class="band" id="uMain"></main>
+<dialog id="uDlg"><form class="dlg" id="uEdit"></form></dialog>
+<div class="toast" id="uToast"><span id="uToastMsg"></span></div>
 </div>
 
 <dialog id="dlg"><form class="dlg" id="edit"></form></dialog>

@@ -2,7 +2,7 @@ import { firebaseConfig, TMDB_KEY } from "./config.js";
 
 const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
 const $ = id => document.getElementById(id);
-const show = v => { for (const id of ["authView", "setupView", "appView"]) $(id).hidden = id !== v; if (v !== "appView") { $("recipesApp").hidden = true; $("placesApp").hidden = true; document.body.classList.remove("rec"); } };
+const show = v => { for (const id of ["authView", "setupView", "appView"]) $(id).hidden = id !== v; if (v !== "appView") { $("recipesApp").hidden = true; $("placesApp").hidden = true; $("uniApp").hidden = true; document.body.classList.remove("rec"); } };
 
 if (!firebaseConfig.apiKey || firebaseConfig.apiKey === "PASTE_HERE") {
   show("setupView");
@@ -34,17 +34,18 @@ let items = [], meta = {}, type = "all", view = hashView();
 let status = "done", filt = "", sort = "recent", statYear = new Date().getFullYear();
 let lastDel = null, cur = null, results = [];
 
-function hashView() { const h = location.hash; return h === "#stats" ? "stats" : h === "#review" ? "review" : (h === "#recipes" || /^#r-/.test(h)) ? "recipes" : h === "#places" ? "places" : "library"; }
-let recLoaded = false, plcLoaded = false;
+function hashView() { const h = location.hash; return h === "#stats" ? "stats" : h === "#review" ? "review" : (h === "#recipes" || /^#r-/.test(h)) ? "recipes" : h === "#places" ? "places" : h === "#uni" ? "uni" : "library"; }
+let recLoaded = false, plcLoaded = false, uniLoaded = false;
 function applyView() {
   if (!uid) return false;
-  const rec = view === "recipes", plc = view === "places";
-  $("appView").hidden = rec || plc; $("recipesApp").hidden = !rec; $("placesApp").hidden = !plc;
+  const rec = view === "recipes", plc = view === "places", uni = view === "uni";
+  $("appView").hidden = rec || plc || uni; $("recipesApp").hidden = !rec; $("placesApp").hidden = !plc; $("uniApp").hidden = !uni;
   document.body.classList.toggle("rec", rec);
-  document.title = rec ? "Emilia's Recipes" : plc ? "Emilia's Places" : "Emilia's Shelf";
+  document.title = rec ? "Emilia's Recipes" : plc ? "Emilia's Places" : uni ? "Emilia's Uni" : "Emilia's Shelf";
+  if (uni && !uniLoaded) { uniLoaded = true; import("./uni.js").catch(e => { uniLoaded = false; $("uMain").innerHTML = `<p class="empty">Uni couldn't start (${esc(e.message)}). Close the app and reopen it.</p>`; }); }
   if (rec && !recLoaded) { recLoaded = true; import("./recipes.js").catch(e => { recLoaded = false; flash("Recipes couldn't start (" + e.message + ")."); }); }
   if (plc) { if (!plcLoaded) { plcLoaded = true; import("./places.js").catch(e => { plcLoaded = false; alertPlaces(e); }); } else dispatchEvent(new Event("places:show")); }
-  return rec || plc;
+  return rec || plc || uni;
 }
 function alertPlaces(e) { $("pList").innerHTML = `<p class="empty">Places couldn't start (${esc(e.message)}). Close the app and reopen it.</p>`; }
 /* ---------- auth ---------- */
@@ -127,53 +128,69 @@ async function firstImport() {
 
 /* ---------- backup ---------- */
 function reminder() {
+  if (backupBusy) return;
   if (!items.length) return;
   const last = meta.lastExport || 0;
   if (Date.now() - last > 30 * 864e5) {
     banner(last ? "Your last backup is over a month old." : "You haven't saved a backup yet.", "Back up now", exportData);
   } else if ($("banner").dataset.kind === "backup") banner("");
 }
+let backupBusy = false;
+const BACKUP_COLS = ["recipes", "places", "plans", "courses", "todos", "studyplan"];
 async function exportData() {
-  let recipes = [];
-  let places = [];
-  try { recipes = (await F.getDocs(F.collection(db, "users", uid, "recipes"))).docs.map(d => ({ ...d.data(), id: d.id })); } catch (e) {}
-  try { places = (await F.getDocs(F.collection(db, "users", uid, "places"))).docs.map(d => ({ ...d.data(), id: d.id })); } catch (e) {}
-  const data = JSON.stringify({ app: "emilias-shelf", exported: new Date().toISOString(), items, recipes, places });
+  backupBusy = true;
+  banner("Preparing your backup…"); $("banner").scrollIntoView({ behavior: "smooth", block: "center" });
+  const extra = {};
+  for (const c of BACKUP_COLS) {
+    try { extra[c] = (await F.getDocs(F.collection(db, "users", uid, c))).docs.map(d => ({ ...d.data(), id: d.id })); } catch (e) { extra[c] = []; }
+  }
+  const data = JSON.stringify({ app: "emilias-shelf", version: 2, exported: new Date().toISOString(), items, ...extra, goals: meta.goals || {} });
   const name = "shelf-backup-" + new Date().toISOString().slice(0, 10) + ".json";
   const file = new File([data], name, { type: "application/json" });
+  const mb = (file.size / 1048576).toFixed(1);
+  // iPhone only opens the share sheet straight after a tap, so the file is saved with a second tap
+  banner(`Backup ready (${mb} MB): ${items.length} shelf entries, ${extra.recipes.length} recipes, ${extra.places.length} places, ${extra.courses.length} courses.`, "Save backup", () => saveFile(file));
+}
+async function saveFile(file) {
   try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: name });
-    } else {
-      const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: file.name });
+    else {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     }
-    await F.setDoc(userDoc, { lastExport: Date.now() }, { merge: true });
-    flash("Backup saved. Choose “Save to Files” then iCloud Drive if you were asked.");
-  } catch (e) { if (e.name !== "AbortError") flash("Backup failed."); }
+    F.setDoc(userDoc, { lastExport: Date.now() }, { merge: true }).catch(() => {});
+    backupBusy = false; banner(""); flash("Backup saved. Pick “Save to Files”, then iCloud Drive.");
+  } catch (e) {
+    if (e.name === "AbortError") return;
+    // fall back to a plain download if sharing is refused
+    try {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      F.setDoc(userDoc, { lastExport: Date.now() }, { merge: true }).catch(() => {});
+      backupBusy = false; banner(""); flash("Backup downloaded. Check your Downloads folder in Files.");
+    } catch (e2) { flash("Backup failed (" + (e.name || "error") + "). Send me this message."); }
+  }
 }
 $("bExport").onclick = exportData;
 $("bImport").onclick = () => $("fileIn").click();
+const writeOne = (ref, d) => Promise.race([F.setDoc(ref, d), new Promise(r => setTimeout(r, 1500))]);
 $("fileIn").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  let j;
+  try { j = JSON.parse(await f.text()); } catch (er) { flash("That file couldn't be read."); return; }
+  const list = (Array.isArray(j) ? j : j.items || []).filter(x => x && x.id && x.title);
+  const total = list.length + BACKUP_COLS.reduce((s, c) => s + (Array.isArray(j[c]) ? j[c].length : 0), 0);
+  if (!total) { flash("No entries found in that file."); return; }
+  let n = 0;
   try {
-    const j = JSON.parse(await f.text());
-    const list = (Array.isArray(j) ? j : j.items || []).filter(x => x && x.id && x.title);
-    const recs = (Array.isArray(j.recipes) ? j.recipes : []).filter(x => x && x.id && x.title);
-    const plcs = (Array.isArray(j.places) ? j.places : []).filter(x => x && x.id && x.name);
-    if (!list.length && !recs.length && !plcs.length) { flash("No entries found in that file."); return; }
-    banner("Restoring…");
-    await writeMany(list.map(x => ({ ...x, id: String(x.id) })));
-    const rc = F.collection(db, "users", uid, "recipes");
-    for (let i = 0; i < recs.length; i += 20) {
-      const b = F.writeBatch(db);
-      for (const r of recs.slice(i, i + 20)) { const d = { ...r }; delete d.id; b.set(F.doc(rc, String(r.id)), d); }
-      await b.commit();
+    for (const x of list) { banner(`Restoring ${++n} of ${total}…`); const d = { ...x, id: String(x.id) }; await writeOne(F.doc(itemsCol, d.id), d); }
+    for (const c of BACKUP_COLS) {
+      const ref = F.collection(db, "users", uid, c);
+      for (const x of (Array.isArray(j[c]) ? j[c] : [])) { if (!x || !x.id) continue; banner(`Restoring ${++n} of ${total}…`); const d = { ...x }; delete d.id; await writeOne(F.doc(ref, String(x.id)), d); }
     }
-    const pc = F.collection(db, "users", uid, "places");
-    for (const p of plcs) { const d = { ...p }; delete d.id; await F.setDoc(F.doc(pc, String(p.id)), d); }
-    banner(""); flash(`${list.length} entries, ${recs.length} recipes and ${plcs.length} places restored`);
-  } catch (er) { banner(""); flash("That file couldn't be read."); }
+    if (j.goals && typeof j.goals === "object") F.setDoc(userDoc, { goals: j.goals }, { merge: true }).catch(() => {});
+    banner(""); flash(`${total} entries restored. They finish syncing in the background.`);
+  } catch (er) { banner(""); flash("Restore stopped (" + (er.code || er.message || "error") + ")."); }
 };
 
 /* ---------- covers for imported books ---------- */

@@ -508,7 +508,7 @@ function drawPlan() {
     const d = new Date(m); d.setDate(m.getDate() + di);
     const meals = plan.days[di] || [];
     return `<div class="day${isoD(d) === today ? " today" : ""}"><div class="dayhead"><b>${n}<span>${f(d)}</span></b><button type="button" class="linkbtn" data-dayadd="${di}">${pending ? "+ Add here" : "+ Add"}</button></div>
-    ${meals.map((x, mi) => { const r = recipes.find(y => y.id === x.id); return `<div class="meal"><a href="#r-${esc(x.id)}" data-mealopen>${esc(r ? r.title : x.title || "Deleted recipe")}</a><input type="number" min="0" step="any" inputmode="decimal" data-mealsv="${di}-${mi}" value="${esc(x.sv)}" aria-label="${r && r.servings ? "Servings" : "Multiplier"}" title="${r && r.servings ? "Servings" : "Multiplier"}"><button type="button" data-mealdel="${di}-${mi}" aria-label="Remove">×</button></div>`; }).join("")}</div>`;
+    ${meals.map((x, mi) => { if (!x.id) return `<div class="meal free"><span>${esc(x.title)}</span><button type="button" data-mealdel="${di}-${mi}" aria-label="Remove">×</button></div>`; const r = recipes.find(y => y.id === x.id); return `<div class="meal"><a href="#r-${esc(x.id)}" data-mealopen>${esc(r ? r.title : x.title || "Deleted recipe")}</a><input type="number" min="0" step="any" inputmode="decimal" data-mealsv="${di}-${mi}" value="${esc(x.sv)}" aria-label="${r && r.servings ? "Servings" : "Multiplier"}" title="${r && r.servings ? "Servings" : "Multiplier"}"><button type="button" data-mealdel="${di}-${mi}" aria-label="Remove">×</button></div>`; }).join("")}</div>`;
   }).join("");
 }
 function addMeal(di, r) {
@@ -519,7 +519,12 @@ function addMeal(di, r) {
 }
 function delMeal(di, mi) { const list = [...(plan.days[di] || [])]; list.splice(mi, 1); plan.days = { ...plan.days, [di]: list }; savePlan(); }
 function setMealSv(di, mi, v) { const list = [...(plan.days[di] || [])]; if (!list[mi]) return; list[mi] = { ...list[mi], sv: v }; plan.days = { ...plan.days, [di]: list }; F.setDoc(planRef(), { days: plan.days, updated: Date.now() }).catch(() => {}); }
-function openPick(di) { pickDay = di; $("#pickTitle").textContent = "Add to " + DAYN[di]; $("#pickSearch").value = ""; drawPick(); $("#pickov").hidden = false; setTimeout(() => $("#pickSearch").focus(), 30); }
+function openPick(di) { pickDay = di; $("#pickTitle").textContent = "Add to " + DAYN[di]; $("#pickSearch").value = ""; $("#freeIn").value = ""; drawPick(); $("#pickov").hidden = false; setTimeout(() => $("#freeIn").focus(), 30); }
+$("#freeForm").addEventListener("submit", e => {
+  e.preventDefault(); const t = $("#freeIn").value.trim(); if (!t) return;
+  const list = [...(plan.days[pickDay] || [])]; list.push({ id: "", title: t, sv: 0 });
+  plan.days = { ...plan.days, [pickDay]: list }; savePlan(); closePick();
+});
 function closePick() { $("#pickov").hidden = true; }
 function drawPick() {
   const t = $("#pickSearch").value.toLowerCase().trim();
