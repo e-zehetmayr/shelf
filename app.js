@@ -21,7 +21,7 @@ const TYPES = {
 };
 const STATUS = { want: "Want to", progress: "In progress", done: "Done", dnf: "Didn't finish" };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const safeImg = u => (typeof u === "string" && /^https:\/\//.test(u)) ? u : "";
+const safeImg = u => (typeof u === "string" && (/^https:\/\//.test(u) || /^data:image\/(jpeg|png|webp);base64,/.test(u))) ? u : "";
 const stars = n => {
   n = +n || 0; if (!n) return "";
   return `<span class="sr" aria-label="${n} of 5 stars"><span>★★★★★</span><span class="sf" style="width:${n / 5 * 100}%">★★★★★</span></span> <span class="rn">${n}</span>`;
@@ -170,23 +170,44 @@ $("fileIn").onchange = async e => {
 };
 
 /* ---------- covers for imported books ---------- */
+/* find cover images: Google Books, then Open Library; TMDB posters for films and series */
+async function findCovers(it, max = 1) {
+  const out = [];
+  const title = String(it.title || "").split(/[:(]/)[0].trim(), author = String(it.creator || "").split(",")[0].trim();
+  const add = u => { u = safeImg(u); if (u && !out.includes(u)) out.push(u); };
+  if (it.type === "movie" || it.type === "series") {
+    if (TMDB_KEY && TMDB_KEY !== "PASTE_HERE") {
+      try {
+        const r = await (await fetch(`https://api.themoviedb.org/3/search/${it.type === "movie" ? "movie" : "tv"}?api_key=${TMDB_KEY}&query=${encodeURIComponent(title)}${it.year ? `&${it.type === "movie" ? "year" : "first_air_date_year"}=${encodeURIComponent(it.year)}` : ""}`)).json();
+        (r.results || []).forEach(x => { if (x.poster_path) add("https://image.tmdb.org/t/p/w342" + x.poster_path); });
+      } catch (e) {}
+    }
+    return out.slice(0, max);
+  }
+  try {
+    const q = `intitle:"${title}"` + (author ? ` inauthor:"${author}"` : "");
+    const r = await fetch("https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=" + (max > 1 ? 12 : 4) + "&q=" + encodeURIComponent(q));
+    if (r.ok) { const j = await r.json(); (j.items || []).forEach(x => add(gCover(x.volumeInfo))); }
+  } catch (e) {}
+  if (out.length < max) {
+    try {
+      const j = await (await fetch(`https://openlibrary.org/search.json?limit=12&fields=cover_i&title=${encodeURIComponent(title)}${author ? "&author=" + encodeURIComponent(author) : ""}`)).json();
+      (j.docs || []).forEach(d => { if (d.cover_i) add(`https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`); });
+    } catch (e) {}
+  }
+  return out.slice(0, max);
+}
 $("bCovers").onclick = async () => {
-  const todo = items.filter(x => x.type === "book" && !x.cover && !x.coverTried);
-  if (!todo.length) { flash("Every book already has a cover or was checked."); return; }
+  const todo = items.filter(x => (x.type === "book" || x.type === "movie" || x.type === "series") && !x.cover);
+  if (!todo.length) { flash("Everything already has a cover."); return; }
   let found = 0, n = 0;
   for (const it of todo) {
-    banner("Looking for covers… " + (++n) + " of " + todo.length);
-    let cover = "";
-    try {
-      const q = `intitle:${it.title.split(":")[0]}` + (it.creator ? `+inauthor:${it.creator.split(",")[0]}` : "");
-      const r = await (await fetch("https://www.googleapis.com/books/v1/volumes?maxResults=1&q=" + encodeURIComponent(q))).json();
-      cover = gCover(r.items && r.items[0] && r.items[0].volumeInfo);
-    } catch (e) {}
-    if (cover) found++;
-    put({ ...it, cover, coverTried: true });
-    await new Promise(r => setTimeout(r, 250));
+    banner(`Looking for covers… ${++n} of ${todo.length} (${found} found)`);
+    const [cover] = await findCovers(it, 1);
+    if (cover) { found++; put({ ...it, cover, coverTried: Date.now() }); }
+    await new Promise(r => setTimeout(r, 300));
   }
-  banner(""); flash(found + " covers found");
+  banner(""); flash(`${found} of ${todo.length} covers found. Change any wrong one by opening the entry.`);
 };
 
 /* ---------- search ---------- */
@@ -291,7 +312,8 @@ function openNew(x) {
 function openOld(id) { const it = items.find(x => x.id === id); if (!it) return; cur = { ...it }; drawEdit(); }
 function drawEdit() {
   const t = TYPES[cur.type] || TYPES.book, f = $("edit");
-  f.innerHTML = `<div style="display:flex;gap:14px;align-items:flex-start">${safeImg(cur.cover) ? `<img class="cv" src="${esc(cur.cover)}" alt="">` : ""}<h2 style="margin:0">${cur.isNew ? "Add" : "Edit"} ${t.l.toLowerCase()}</h2></div>
+  f.innerHTML = `<div style="display:flex;gap:14px;align-items:flex-start"><span id="e-cvbox">${coverPreview()}</span><div style="display:grid;gap:8px;align-content:start"><h2 style="margin:0">${cur.isNew ? "Add" : "Edit"} ${t.l.toLowerCase()}</h2>${cur.type !== "article" ? `<div class="covrow"><button type="button" id="e-cov">Change cover</button><label class="covup">Upload<input type="file" accept="image/*" id="e-covup" hidden></label>${cur.cover ? `<button type="button" id="e-covrm">Remove</button>` : ""}</div>` : ""}</div></div>
+  <div id="covpick" class="covpick" hidden></div>
   <label>Title<input id="e-title" value="${esc(cur.title)}" required></label>
   <div class="row2"><label>${t.who}<input id="e-creator" value="${esc(cur.creator)}"></label><label>Year<input id="e-year" inputmode="numeric" value="${esc(cur.year)}"></label></div>
   <div class="row2"><label>Genre / topic<input id="e-genre" value="${esc(cur.genre)}"></label><label>${t.len}<input id="e-length" inputmode="numeric" value="${esc(cur.length)}"></label></div>
@@ -304,6 +326,7 @@ function drawEdit() {
   <label>Notes / takeaways<textarea id="e-notes">${esc(cur.notes)}</textarea></label>
   ${cur.description ? `<p class="meta" style="margin:0">${esc(cur.description)}</p>` : ""}
   <div class="acts">${cur.isNew ? "" : `<button type="button" class="del" id="e-del">Delete</button>`}<button type="button" id="e-cancel">Cancel</button><button class="pri" id="e-save" type="submit">Save</button></div>`;
+  bindCover();
   const sync = () => { const s = $("e-status").value; $("l-fin").style.display = s === "done" ? "" : "none"; $("l-prog").style.display = s === "progress" ? "" : "none"; };
   $("e-status").onchange = sync; sync();
   const rt = $("e-rating"), showR = () => { cur.rating = +rt.value; $("rv").innerHTML = stars(cur.rating) || `<span class="meta">Not rated</span>`; };
@@ -570,3 +593,26 @@ function syncBadge() {
 }
 addEventListener("online", syncBadge); addEventListener("offline", syncBadge);
 addEventListener("beforeunload", e => { if (pendingW && navigator.onLine) { e.preventDefault(); e.returnValue = ""; } });
+
+
+/* ---------- choose a cover in the editor ---------- */
+function coverPreview() { const t = TYPES[cur.type] || TYPES.book; return safeImg(cur.cover) ? `<img class="cv" src="${esc(cur.cover)}" alt="">` : genCover(cur, t).replace('class="gen"', 'class="gen cv"'); }
+function bindCover() {
+  const refresh = () => { $("e-cvbox").innerHTML = coverPreview(); };
+  if ($("e-cov")) $("e-cov").onclick = async () => {
+    const box = $("covpick"); box.hidden = false; box.innerHTML = `<p class="meta" style="margin:0">Searching for covers…</p>`;
+    const title = $("e-title").value.trim() || cur.title, creator = $("e-creator").value.trim() || cur.creator;
+    const list = await findCovers({ ...cur, title, creator }, 12);
+    box.innerHTML = list.length ? `<p class="meta" style="margin:0 0 8px">Tap the right cover:</p><div class="covgrid">${list.map(u => `<button type="button" data-cov="${esc(u)}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("")}</div>` : `<p class="meta" style="margin:0">No covers found. Check the title and author, or upload a photo.</p>`;
+    box.querySelectorAll("[data-cov]").forEach(b => b.onclick = () => { cur.cover = b.dataset.cov; refresh(); box.hidden = true; });
+  };
+  if ($("e-covrm")) $("e-covrm").onclick = () => { cur.cover = ""; refresh(); };
+  if ($("e-covup")) $("e-covup").onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try {
+      const bm = await createImageBitmap(f); const k = Math.min(1, 500 / Math.max(bm.width, bm.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+      c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height); cur.cover = c.toDataURL("image/jpeg", .8); refresh();
+    } catch (er) { flash("That image couldn't be read."); }
+  };
+}
