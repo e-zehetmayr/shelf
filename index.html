@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Emilia's Shelf</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shelf">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section id="authView" class="band" hidden>
+  <div class="auth">
+    <h1>Emilia's Shelf</h1>
+    <p class="sub">Sign in to your shelf. Your books, articles, series and films sync to every device you sign in on.</p>
+    <form id="authForm" class="auth">
+      <input id="email" type="email" autocomplete="email" placeholder="Email" required aria-label="Email">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Password (min. 6 characters)" required minlength="6" aria-label="Password">
+      <p class="err" id="authErr"></p>
+      <button class="pri" type="submit" id="signIn">Sign in</button>
+      <button type="button" id="signUp">Create account</button>
+      <button type="button" id="forgot" style="border:0;background:none;color:var(--mute)">Forgot password</button>
+    </form>
+  </div>
+</section>
+
+<section id="setupView" class="band" hidden>
+  <h1>Almost there</h1>
+  <p class="sub">Open config.js and paste your Firebase settings and TMDB key, then upload it again.</p>
+</section>
+
+<div id="appView" hidden>
+<header class="band">
+  <h1>Emilia's Shelf</h1>
+  <p class="sub">Books, articles, series and films. Search, pick, done.</p>
+  <div class="types" id="types" role="group" aria-label="Type"></div>
+  <form class="addrow" id="addForm">
+    <input id="q" placeholder="Search a book title" autocomplete="off" aria-label="Search">
+    <button class="pri" type="submit">Find</button>
+  </form>
+  <div id="results"></div>
+  <div class="banner" id="banner"></div>
+</header>
+
+<nav class="tabs"><div class="band" id="tabs"></div></nav>
+
+<main class="band" id="main"></main>
+
+<footer class="band">
+  <div class="links">
+    <button type="button" id="bExport">Back up now</button>
+    <button type="button" id="bImport">Restore from backup</button>
+    <button type="button" id="bCovers">Find missing covers</button>
+    <button type="button" id="bOut">Sign out</button>
+  </div>
+  <p class="note" id="who"></p>
+  <input type="file" id="fileIn" accept="application/json,.json" hidden>
+</footer>
+</div>
+
+<dialog id="dlg"><form class="dlg" id="edit"></form></dialog>
+<div class="toast" id="toast"><span id="toastMsg"></span><button id="undo" type="button">Undo</button></div>
+
+<script type="module" src="app.js"></script>
+<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
+</body>
+</html>

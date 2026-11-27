@@ -1,0 +1,85 @@
+
+/* VOICE: personal, quick, a little bookish but sharp.
+   IDEA: a library card catalogue where every work is a ticket stub with a coloured spine.
+   PICTURE: the add bar and the stack of stubs themselves, live from the first screen.
+   COLOUR and TYPE: white paper, near-black ink, four flat spine colours per medium; Instrument Serif titles, DM Sans body.
+   LAYOUT: title + add bar band, sticky status tabs, card grid; stats as a second view. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121116);--card:light-dark(#f4f3f0,#1d1c22);--ink:light-dark(#15131c,#f1efe9);--mute:light-dark(#6a6672,#a29eab);--line:light-dark(#e2e0db,#2e2c35);--acc:#e4412b;
+--book:#2f5fd0;--article:#7b3fe4;--series:#e4412b;--movie:#e9a800}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,4vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font:400 clamp(36px,6vw,52px)/1.05 "Instrument Serif",serif;margin:0 0 4px;text-wrap:balance}
+h2{font:400 32px/1.1 "Instrument Serif",serif;margin:0 0 12px}
+.sub{color:var(--mute);margin:0 0 20px}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.types{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.chip{border-radius:999px;display:inline-flex;align-items:center;gap:8px}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.addrow{display:flex;gap:8px}
+.addrow input{flex:1;min-height:52px;border:2px solid var(--ink);border-radius:12px;padding:0 14px;background:var(--bg)}
+.addrow button{min-height:52px}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+#results{display:grid;gap:8px;margin-top:12px}
+.res{display:flex;gap:12px;align-items:center;text-align:left;padding:10px 12px;height:auto;width:100%}
+.res b{display:block}.res span{color:var(--mute);font-size:14px}
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs .band{padding-block:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tab{border:0;background:none;border-radius:8px}.tab[aria-selected=true]{background:var(--card);font-weight:700}
+.tab small{color:var(--mute);margin-left:4px}
+.tools{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.tools input,.tools select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.stub{display:flex;text-align:left;padding:0;height:auto;overflow:hidden;border-radius:12px;background:var(--card);border:0;width:100%}
+.spine{width:44px;flex:none;display:flex;align-items:flex-start;justify-content:center;padding-top:14px;color:#fff;font:700 13px "DM Sans";writing-mode:vertical-rl;letter-spacing:.02em}
+.stub .body{padding:12px 14px;flex:1;border-left:2px dashed var(--bg)}
+.stub b{font:400 22px/1.15 "Instrument Serif",serif;display:block}
+.meta{color:var(--mute);font-size:14px}
+.stars{color:var(--acc);letter-spacing:2px;font-size:15px}
+.prog{font-size:13px;margin-top:4px}
+.empty{padding:40px 0;color:var(--mute);text-align:center}
+dialog{border:0;border-radius:16px;padding:0;max-width:560px;width:calc(100% - 24px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0008}
+.dlg{padding:20px;display:grid;gap:14px}
+.dlg label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.dlg input,.dlg select,.dlg textarea{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+.dlg textarea{min-height:110px;resize:vertical}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.sr{position:relative;display:inline-block;color:var(--line);letter-spacing:2px;white-space:nowrap}.sr .sf{position:absolute;left:0;top:0;overflow:hidden;color:var(--acc)}
+.rn{color:var(--mute);font-size:13px;letter-spacing:0}
+.ratebox{display:grid;gap:6px}.ratebox .sr{font-size:30px}
+.ratebox input[type=range]{width:100%;min-height:44px;accent-color:var(--acc)}
+.ratebox .rrow{display:flex;align-items:center;gap:12px}.ratebox .rrow button{min-height:36px;padding:0 12px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.acts .del{margin-right:auto;color:var(--acc)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:20;max-width:92vw}
+.toast button{min-height:36px;background:none;color:inherit;border-color:currentColor}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:24px}
+.kpi{background:var(--card);border-radius:12px;padding:14px;border-top:6px solid var(--c,var(--ink))}
+.kpi big{display:block;font:400 clamp(32px,6vw,44px)/1 "Instrument Serif",serif}
+.bars{display:grid;gap:6px;margin-bottom:28px}
+.bar{display:grid;grid-template-columns:3.2em minmax(0,1fr) 2em;gap:8px;align-items:center;font-size:14px}
+.bar div{height:18px;border-radius:4px;background:var(--line);display:flex;overflow:hidden}
+.bar div span{height:100%}
+.bar em{font-style:normal;text-align:right}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;margin-bottom:10px}
+.banner{background:var(--card);border-left:4px solid var(--acc);padding:10px 14px;border-radius:8px;font-size:14px;margin-top:12px;display:none}
+@media(max-width:600px){.tools{margin-left:0;width:100%}.tools input{flex:1}.row2{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:no-preference){.stub{transition:transform .15s}.stub:hover{transform:translateY(-2px)}}
+/* standalone additions */
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.cover{width:56px;height:84px;object-fit:cover;border-radius:4px;flex:none;background:var(--line)}
+.stub .body{display:flex;gap:12px;align-items:flex-start}.stub .txt{flex:1}
+.res img{width:40px;height:60px;object-fit:cover;border-radius:3px;flex:none;background:var(--line)}
+.res .sw{width:10px;height:60px;border-radius:3px;flex:none}
+.links{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.links button{min-height:36px;font-size:14px;padding:0 12px}
+.auth{max-width:420px;margin:0 auto;display:grid;gap:12px}
+.auth input{min-height:48px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+.auth .err{color:var(--acc);font-size:14px;min-height:1.2em;margin:0}
+.banner button{min-height:36px;margin-left:8px}
+.dlg .cv{width:90px;height:135px;object-fit:cover;border-radius:6px}
