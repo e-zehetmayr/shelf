@@ -80,8 +80,9 @@ A.onAuthStateChanged(auth, async u => {
   itemsCol = F.collection(db, "users", uid, "items");
   show("appView"); drawTypes(); render();
   F.onSnapshot(userDoc, s => { meta = s.data() || {}; reminder(); });
-  unsub = F.onSnapshot(itemsCol, s => {
+  unsub = F.onSnapshot(itemsCol, { includeMetadataChanges: true }, s => {
     items = s.docs.map(d => ({ ...d.data(), id: d.id }));
+    pendingW = s.metadata.hasPendingWrites; syncBadge();
     render(); reminder();
   }, e => banner("Couldn't load your shelf (" + e.code + ")."));
   firstImport();
@@ -554,3 +555,20 @@ document.addEventListener("click", e => {
   if (b.dataset.go === "review") { view = "review"; location.hash = "review"; } else { view = "stats"; location.hash = "stats"; }
   render(); scrollTo(0, 0);
 });
+
+
+/* ---------- sync status ---------- */
+let pendingW = false;
+function syncBadge() {
+  const el = $("sync"); if (!el) return;
+  el.hidden = !pendingW;
+  el.textContent = navigator.onLine ? "Saving your latest changes…" : "You're offline. Changes are kept on this phone and sync when you're back online.";
+}
+addEventListener("online", syncBadge); addEventListener("offline", syncBadge);
+document.addEventListener("click", async e => {
+  const a = e.target.closest(".appnav a"); if (!a || !pendingW) return;
+  e.preventDefault(); flash("Saving your changes first…");
+  await Promise.race([F.waitForPendingWrites(db), new Promise(r => setTimeout(r, 8000))]);
+  location.href = a.href;
+});
+addEventListener("beforeunload", e => { if (pendingW && navigator.onLine) { e.preventDefault(); e.returnValue = ""; } });

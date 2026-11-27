@@ -57,8 +57,8 @@ A.onAuthStateChanged(auth, u => {
       if (!loaded) $("#grid").innerHTML = `<div class="empty"><h2>Recipes couldn't load</h2><p>Error: ${esc(e.code || e.message || "unknown")}. Close the app fully and reopen it. If this keeps happening, send me this error.</p><button class="btn primary" onclick="location.reload()">Reload</button></div>`;
     }
   }, 8000);
-  F.onSnapshot(rcol, s => {
-    loaded = true; clearTimeout(lt);
+  F.onSnapshot(rcol, { includeMetadataChanges: true }, s => {
+    loaded = true; clearTimeout(lt); pendingW = s.metadata.hasPendingWrites;
     recipes = s.docs.map(d => ({ ...d.data(), id: d.id }));
     if (current) current = recipes.find(r => r.id === current.id) || null;
     route();
@@ -525,3 +525,13 @@ function planShop() {
   F.setDoc(shopRef, shopList).catch(() => {});
   closePlan(); shopStage = "view"; renderShop(); $("#shopov").hidden = false; document.body.style.overflow = "hidden";
 }
+
+
+/* ---------- don't leave the page with unsaved changes ---------- */
+let pendingW = false;
+document.addEventListener("click", async e => {
+  const a = e.target.closest(".appnav a"); if (!a || !pendingW) return;
+  e.preventDefault(); toast("Saving your changes first…");
+  await Promise.race([F.waitForPendingWrites(fdb), new Promise(r => setTimeout(r, 8000))]);
+  location.href = a.href;
+});
