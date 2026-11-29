@@ -2,7 +2,7 @@ import { firebaseConfig, TMDB_KEY } from "./config.js";
 
 const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
 const $ = id => document.getElementById(id);
-const show = v => { for (const id of ["authView", "setupView", "appView"]) $(id).hidden = id !== v; if (v !== "appView") { $("recipesApp").hidden = true; $("placesApp").hidden = true; $("uniApp").hidden = true; document.body.classList.remove("rec"); } };
+const show = v => { for (const id of ["authView", "setupView", "appView"]) $(id).hidden = id !== v; if (v !== "appView") { $("recipesApp").hidden = true; $("placesApp").hidden = true; $("uniApp").hidden = true; $("homeApp").hidden = true; document.body.classList.remove("rec"); } };
 
 if (!firebaseConfig.apiKey || firebaseConfig.apiKey === "PASTE_HERE") {
   show("setupView");
@@ -34,18 +34,19 @@ let items = [], meta = {}, type = "all", view = hashView();
 let status = "done", filt = "", sort = "recent", statYear = new Date().getFullYear();
 let lastDel = null, cur = null, results = [];
 
-function hashView() { const h = location.hash; return h === "#stats" ? "stats" : h === "#review" ? "review" : (h === "#recipes" || /^#r-/.test(h)) ? "recipes" : h === "#places" ? "places" : h === "#uni" ? "uni" : "library"; }
+function hashView() { const h = location.hash; return (h === "" || h === "#" || h === "#home") ? "home" : h === "#stats" ? "stats" : h === "#review" ? "review" : (h === "#recipes" || /^#r-/.test(h)) ? "recipes" : h === "#places" ? "places" : h === "#uni" ? "uni" : "library"; }
 let recLoaded = false, plcLoaded = false, uniLoaded = false;
 function applyView() {
   if (!uid) return false;
-  const rec = view === "recipes", plc = view === "places", uni = view === "uni";
-  $("appView").hidden = rec || plc || uni; $("recipesApp").hidden = !rec; $("placesApp").hidden = !plc; $("uniApp").hidden = !uni;
+  const rec = view === "recipes", plc = view === "places", uni = view === "uni", home = view === "home";
+  $("appView").hidden = rec || plc || uni || home; $("recipesApp").hidden = !rec; $("placesApp").hidden = !plc; $("uniApp").hidden = !uni; $("homeApp").hidden = !home;
+  if (home) drawHome();
   document.body.classList.toggle("rec", rec);
-  document.title = rec ? "Emilia's Recipes" : plc ? "Emilia's Places" : uni ? "Emilia's Uni" : "Emilia's Shelf";
+  document.title = rec ? "Emilia's Recipes" : plc ? "Emilia's Places" : uni ? "Emilia's Uni" : home ? "Emilia's Home" : "Emilia's Shelf";
   if (uni && !uniLoaded) { uniLoaded = true; import("./uni.js").catch(e => { uniLoaded = false; $("uMain").innerHTML = `<p class="empty">Uni couldn't start (${esc(e.message)}). Close the app and reopen it.</p>`; }); }
   if (rec && !recLoaded) { recLoaded = true; import("./recipes.js").catch(e => { recLoaded = false; flash("Recipes couldn't start (" + e.message + ")."); }); }
   if (plc) { if (!plcLoaded) { plcLoaded = true; import("./places.js").catch(e => { plcLoaded = false; alertPlaces(e); }); } else dispatchEvent(new Event("places:show")); }
-  return rec || plc || uni;
+  return rec || plc || uni || home;
 }
 function alertPlaces(e) { $("pList").innerHTML = `<p class="empty">Places couldn't start (${esc(e.message)}). Close the app and reopen it.</p>`; }
 /* ---------- auth ---------- */
@@ -92,6 +93,7 @@ A.onAuthStateChanged(auth, async u => {
     render(); reminder();
   }, e => banner("Couldn't load your shelf (" + e.code + ")."));
   firstImport();
+  homeSubs();
 });
 
 /* ---------- storage ---------- */
@@ -353,7 +355,7 @@ function drawTypes() {
 }
 $("types").onclick = e => {
   const b = e.target.closest("[data-t]"); if (!b) return; type = b.dataset.t; drawTypes();
-  if (view !== "library") { view = "library"; history.replaceState(null, "", location.pathname); }
+  if (view !== "library") { view = "library"; history.replaceState(null, "", "#shelf"); }
   render();
 };
 
@@ -404,7 +406,7 @@ $("edit").onsubmit = e => {
   const dup = wasNew && items.some(x => x.type === cur.type && (x.title || "").toLowerCase() === cur.title.toLowerCase());
   put({ ...cur }); $("dlg").close();
   if (dup) flash("Added. “" + cur.title + "” was already on your shelf, so it's there twice now.");
-  if (wasNew) { $("results").innerHTML = ""; $("q").value = ""; status = cur.status; view = "library"; if (location.hash) history.replaceState(null, "", location.pathname); render(); }
+  if (wasNew) { $("results").innerHTML = ""; $("q").value = ""; status = cur.status; view = "library"; if (location.hash) history.replaceState(null, "", "#shelf"); render(); }
 };
 
 /* ---------- toast & banner ---------- */
@@ -454,7 +456,7 @@ $("main").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key ===
 $("tabs").onclick = e => {
   const b = e.target.closest("[data-s]"); if (!b) return;
   if (b.dataset.s === "stats") { view = "stats"; location.hash = "stats"; }
-  else { view = "library"; status = b.dataset.s; if (location.hash) history.replaceState(null, "", location.pathname); }
+  else { view = "library"; status = b.dataset.s; if (location.hash) history.replaceState(null, "", "#shelf"); }
   render();
 };
 addEventListener("hashchange", () => { view = hashView(); render(); });
@@ -677,6 +679,59 @@ function bindCover() {
 
 $("bStats").onclick = () => {
   if (view === "library") { view = "stats"; location.hash = "stats"; }
-  else { view = "library"; history.replaceState(null, "", location.pathname); }
+  else { view = "library"; history.replaceState(null, "", "#shelf"); }
   render(); scrollTo(0, 0);
 };
+
+
+/* ---------- home dashboard ---------- */
+let hTodos = [], hCourses = [], hPlan = { days: {} }, hPlanNext = { days: {} }, hSubbed = false;
+function homeMonday() { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d; }
+const hIso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+function homeSubs() {
+  if (hSubbed) return; hSubbed = true;
+  const re = () => { if (view === "home") drawHome(); };
+  F.onSnapshot(F.collection(db, "users", uid, "todos"), s => { hTodos = s.docs.map(d => ({ ...d.data(), id: d.id })); re(); }, () => {});
+  F.onSnapshot(F.collection(db, "users", uid, "courses"), s => { hCourses = s.docs.map(d => ({ ...d.data(), id: d.id })); re(); }, () => {});
+  F.onSnapshot(F.doc(db, "users", uid, "plans", hIso(homeMonday())), s => { hPlan = s.data() || { days: {} }; if (!hPlan.days) hPlan.days = {}; re(); }, () => {});
+  const nm = homeMonday(); nm.setDate(nm.getDate() + 7);
+  F.onSnapshot(F.doc(db, "users", uid, "plans", hIso(nm)), s => { hPlanNext = s.data() || { days: {} }; if (!hPlanNext.days) hPlanNext.days = {}; re(); }, () => {});
+}
+function drawHome() {
+  if (!uid) return;
+  const now = new Date(), hr = now.getHours();
+  $("hGreet").textContent = (hr < 5 ? "Good night" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening") + ", Emilia";
+  $("hDate").textContent = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const today = hIso(now);
+  // to-dos
+  const open = hTodos.filter(t => !t.done).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || (a.created || 0) - (b.created || 0));
+  const cname = id => { const c = hCourses.find(x => x.id === id); return c ? c.name : ""; };
+  const dueTxt = d => { if (!d) return ""; const n = Math.round((new Date(d + "T12:00") - new Date(today + "T12:00")) / 864e5); return n < 0 ? `<span class="late">overdue</span>` : n === 0 ? "today" : n === 1 ? "tomorrow" : new Date(d + "T12:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); };
+  const todoCard = `<section class="hcard"><div class="hhead"><h2>To-do</h2><a href="#uni" class="linkbtn">All</a></div>${open.length ? `<ul class="htodos">${open.slice(0, 7).map(t => `<li><label><input type="checkbox" data-htodo="${esc(t.id)}"><span><b>${esc(t.text)}</b><span class="meta">${[esc(cname(t.courseId)), dueTxt(t.due)].filter(Boolean).join(" · ")}</span></span></label></li>`).join("")}</ul>${open.length > 7 ? `<p class="meta">+ ${open.length - 7} more</p>` : ""}` : `<p class="meta">Nothing open.</p>`}</section>`;
+  // reading
+  const books = items.filter(x => x.type === "book" && x.status === "progress" && !/^paused$/i.test(x.progress || "")).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const bookRow = x => { const t = TYPES.book, cv = safeImg(x.cover), p = +x.page || 0, tot = parseInt(x.length) || 0, pct = tot && p ? Math.min(100, Math.round(p / tot * 100)) : 0;
+    return `<div class="hbook">${cv ? `<img class="cover" src="${esc(cv)}" alt="">` : genCover(x, t)}<div class="txt"><b>${esc(x.title)}</b><span class="meta">${esc(x.creator || "")}</span>${p ? `<span class="prog">Page ${p}${tot ? ` of ${tot} · ${pct}%` : ""}</span>` : ""}${tot && p ? `<div class="pbar"><span style="width:${pct}%"></span></div>` : ""}<div class="qa"><button type="button" data-hact="page" data-hid="${esc(x.id)}">Update page</button></div></div></div>`; };
+  const readCard = `<section class="hcard"><div class="hhead"><h2>Currently reading</h2><a href="#shelf" class="linkbtn" data-hshelf>Shelf</a></div>${books.length ? books.slice(0, 3).map(bookRow).join("") : `<p class="meta">No book in progress.</p>`}</section>`;
+  // series
+  const ser = items.filter(x => x.type === "series" && x.status === "progress").sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const serCard = ser.length ? `<section class="hcard"><div class="hhead"><h2>Watching</h2></div>${ser.slice(0, 4).map(x => { const { s: se, e } = epOf(x), cv = safeImg(x.cover); return `<div class="hbook small">${cv ? `<img class="cover" src="${esc(cv)}" alt="">` : genCover(x, TYPES.series)}<div class="txt"><b>${esc(x.title)}</b><span class="prog">${se || e ? `Season ${se || 1} · episode ${e}` : "Not started"}</span><div class="qa"><button type="button" data-hact="ep" data-hid="${esc(x.id)}">+1 episode</button></div></div></div>`; }).join("")}</section>` : "";
+  // meals
+  const m = homeMonday(), DN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], SL = [["breakfast", "Breakfast"], ["lunch", "Lunch"], ["dinner", "Dinner"]];
+  const tdi = (now.getDay() + 6) % 7;
+  const dayHtml = k => { const g = tdi + k, src = g < 7 ? hPlan : hPlanNext, di = g % 7; const list = src.days[di] || []; const d = new Date(m); d.setDate(m.getDate() + g);
+    const lines = SL.map(([k, l]) => { const ms = list.filter(x => (x.slot || "dinner") === k); return `<div class="hslot"><span>${l}</span><b>${ms.length ? ms.map(x => esc(x.title) + (x.prepOf ? ` <small>prep</small>` : "")).join(", ") : `<em>–</em>`}</b></div>`; }).join("");
+    return `<div class="hday${k === 0 ? " today" : ""}"><div class="hdayname">${k === 0 ? "Today" : k === 1 ? "Tomorrow" : DN[di]} <span>${d.getDate()}.${d.getMonth() + 1}.</span></div>${lines}</div>`; };
+  const anyMeals = [hPlan, hPlanNext].some(pl => Object.values(pl.days).some(l => (l || []).length));
+  const mealCard = `<section class="hcard wide"><div class="hhead"><h2>Meals, next 7 days</h2><button type="button" class="linkbtn" data-hplan>Week plan</button></div>${anyMeals ? `<div class="hdays">${[0, 1, 2, 3, 4, 5, 6].map(dayHtml).join("")}</div>` : `<p class="meta">Nothing planned this week. <button type="button" class="linkbtn" data-hplan>Plan meals</button></p>`}</section>`;
+  $("hMain").innerHTML = `<div class="hgrid">${todoCard}${readCard}${serCard}${mealCard}</div>`;
+}
+document.addEventListener("change", e => {
+  const id = e.target.dataset && e.target.dataset.htodo; if (!id) return;
+  F.setDoc(F.doc(db, "users", uid, "todos", id), { done: true, doneAt: Date.now() }, { merge: true }).catch(() => flash("Couldn't save."));
+  flash("Done ✓");
+});
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-hact]"); if (a) { cardAct(a.dataset.hact, a.dataset.hid); return; }
+  if (e.target.closest("[data-hplan]")) { try { sessionStorage.setItem("openPlan", "1"); } catch (er) {} location.hash = "recipes"; dispatchEvent(new Event("recipes:openplan")); }
+});

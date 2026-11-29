@@ -52,6 +52,7 @@ A.onAuthStateChanged(auth, u => {
     if (current) current = recipes.find(r => r.id === current.id) || null;
     route();
   }, e => { clearTimeout(lt); showMsg("Couldn't load your recipes (" + e.code + ")."); });
+  try { if (sessionStorage.getItem("openPlan")) { sessionStorage.removeItem("openPlan"); setTimeout(() => openPlan(null), 300); } } catch (er) {}
   F.onSnapshot(shopRef, s => { const c = s.data(); shopList = c && Array.isArray(c.sections) ? c : null; if (!$("#shopov").hidden && shopStage === "view") renderShop(); }, () => {});
 });
 function put(id, doc) { return F.setDoc(F.doc(rcol, id), doc); }
@@ -461,6 +462,8 @@ document.addEventListener("click", async e => {
   else if (t.matches("[data-planit]")) openPlan(current);
   else if (t.matches("[data-planclose]")) closePlan();
   else if (t.matches("[data-wk]")) { const d = +t.dataset.wk; wkOff = d ? wkOff + d : 0; subPlan(); }
+  else if (t.matches("[data-leftover]")) { const [di, mi] = t.dataset.leftover.split("-").map(Number); startLeftovers(di, mi); }
+  else if (t.matches("[data-pendcancel]")) { pending = null; drawPlan(); }
   else if (t.matches("[data-dayadd]")) { const [d, sl] = t.dataset.dayadd.split("|"); const di = +d; pickSlot = SLOTS[sl] ? sl : "dinner"; if (pending) addMeal(di, pending, pickSlot); else openPick(di); }
   else if (t.matches("[data-mealdel]")) { const [di, mi] = t.dataset.mealdel.split("-").map(Number); delMeal(di, mi); }
   else if (t.matches("[data-pickclose]")) closePick();
@@ -499,35 +502,67 @@ function openPlan(r) {
   if (!planUnsub) subPlan(); else drawPlan();
 }
 function closePlan() { $("#planov").hidden = true; document.body.style.overflow = ""; pending = null; }
+const neid = () => "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const SLOTSHORT = { breakfast: "breakfast", lunch: "lunch", dinner: "dinner" };
+function allEntries() { const out = []; Object.entries(plan.days).forEach(([di, list]) => (list || []).forEach((x, mi) => out.push({ x, di: +di, mi }))); return out; }
 function drawPlan() {
   const m = monday(wkOff), sun = new Date(m); sun.setDate(m.getDate() + 6);
   const f = d => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   $("#wkLabel").textContent = (wkOff === 0 ? "This week · " : wkOff === 1 ? "Next week · " : wkOff === -1 ? "Last week · " : "") + f(m) + " – " + f(sun);
-  $("#planHint").textContent = pending ? `Pick a day and meal for “${pending.title}”.` : "";
-  const today = isoD(new Date());
+  $("#planHint").innerHTML = pending ? (pending.prep ? `Where are you eating the leftovers of <b>${esc(pending.title)}</b>? Tap “+ Here”. <button type="button" class="linkbtn" data-pendcancel>Done</button>` : `Pick a day and meal for <b>${esc(pending.title)}</b>. <button type="button" class="linkbtn" data-pendcancel>Cancel</button>`) : "";
+  const today = isoD(new Date()), ents = allEntries();
+  const prepCount = eid => ents.filter(e => e.x.prepOf === eid).length;
+  const findCook = eid => ents.find(e => e.x.eid === eid);
   $("#planDays").innerHTML = DAYN.map((n, di) => {
     const d = new Date(m); d.setDate(m.getDate() + di);
     const meals = plan.days[di] || [];
-    const mealRow = (x, mi) => { if (!x.id) return `<div class="meal free"><span>${esc(x.title)}</span><button type="button" data-mealdel="${di}-${mi}" aria-label="Remove">×</button></div>`; const r = recipes.find(y => y.id === x.id); return `<div class="meal"><a href="#r-${esc(x.id)}" data-mealopen>${esc(r ? r.title : x.title || "Deleted recipe")}</a><input type="number" min="0" step="any" inputmode="decimal" data-mealsv="${di}-${mi}" value="${esc(x.sv)}" aria-label="${r && r.servings ? "Servings" : "Multiplier"}" title="${r && r.servings ? "Servings" : "Multiplier"}"><button type="button" data-mealdel="${di}-${mi}" aria-label="Remove">×</button></div>`; };
+    const mealRow = (x, mi) => {
+      const del = `<button type="button" class="mx" data-mealdel="${di}-${mi}" aria-label="Remove">×</button>`;
+      if (x.prepOf) {
+        const c = findCook(x.prepOf);
+        return `<div class="meal prep"><span class="t">${x.rid ? `<a href="#r-${esc(x.rid)}" data-mealopen>${esc(x.title)}</a>` : esc(x.title)}<small>Meal prep${c ? ` · cooked ${DAYN[c.di].slice(0, 3)} ${SLOTSHORT[c.x.slot] || ""}` : ""}</small></span>${del}</div>`;
+      }
+      if (!x.id) return `<div class="meal free"><span class="t">${esc(x.title)}</span>${del}</div>`;
+      const r = recipes.find(y => y.id === x.id);
+      const sv = +x.sv || 0, left = Math.max(0, Math.round(sv) - 1), planned = x.eid ? prepCount(x.eid) : 0;
+      const lo = left >= 1 ? `<button type="button" class="leftbtn" data-leftover="${di}-${mi}">${planned >= left ? `All ${Math.round(sv)} portions planned` : planned ? `Leftovers ${planned} of ${left} planned` : `Plan leftovers (${left})`}</button>` : "";
+      return `<div class="meal"><span class="t"><a href="#r-${esc(x.id)}" data-mealopen>${esc(r ? r.title : x.title || "Deleted recipe")}</a>${lo}</span><input type="number" min="0" step="any" inputmode="decimal" data-mealsv="${di}-${mi}" value="${esc(x.sv)}" aria-label="${r && r.servings ? "Servings you cook" : "Multiplier"}" title="${r && r.servings ? "Servings you cook" : "Multiplier"}">${del}</div>`;
+    };
     const idx = meals.map((x, mi) => [x, mi]);
-    const slotHtml = (k, label) => { const rows = idx.filter(([x]) => (x.slot || "") === k); return `<div class="slot"><div class="slothead"><span>${label}</span><button type="button" class="linkbtn" data-dayadd="${di}|${k}" aria-label="Add ${label.toLowerCase()} on ${n}">${pending ? "+ Add here" : "+"}</button></div>${rows.map(([x, mi]) => mealRow(x, mi)).join("")}</div>`; };
+    const addLabel = pending ? "+ Here" : "+";
+    const slotHtml = (k, label) => { const rows = idx.filter(([x]) => (x.slot || "") === k); return `<div class="slot"><span class="slotlab">${label}</span><div class="slotmeals">${rows.map(([x, mi]) => mealRow(x, mi)).join("") || `<span class="slotempty"></span>`}</div><button type="button" class="slotadd${pending ? " here" : ""}" data-dayadd="${di}|${k}" aria-label="Add ${label.toLowerCase()} on ${n}">${addLabel}</button></div>`; };
     const other = idx.filter(([x]) => !SLOTS[x.slot]);
     return `<div class="day${isoD(d) === today ? " today" : ""}"><div class="dayhead"><b>${n}<span>${f(d)}</span></b></div>
-    ${Object.entries(SLOTS).map(([k, v]) => slotHtml(k, v)).join("")}${other.length ? `<div class="slot"><div class="slothead"><span>Other</span></div>${other.map(([x, mi]) => mealRow(x, mi)).join("")}</div>` : ""}</div>`;
+    ${Object.entries(SLOTS).map(([k, v]) => slotHtml(k, v)).join("")}${other.length ? `<div class="slot"><span class="slotlab">Other</span><div class="slotmeals">${other.map(([x, mi]) => mealRow(x, mi)).join("")}</div><span></span></div>` : ""}</div>`;
   }).join("");
 }
 function addMeal(di, r, slot = pickSlot) {
-  const list = [...(plan.days[di] || [])]; list.push({ id: r.id, title: r.title, sv: +r.servings || 1, slot });
+  const list = [...(plan.days[di] || [])];
+  if (r.prep) {
+    list.push({ eid: neid(), prepOf: r.cookEid, rid: r.rid || "", id: "", title: r.title, slot });
+    plan.days = { ...plan.days, [di]: list };
+    const done = allEntries().filter(e => e.x.prepOf === r.cookEid).length;
+    if (done >= r.left) { toast(`All leftovers of ${r.title} planned`); pending = null; } else toast(`Leftover ${done} of ${r.left} planned. Tap another “+ Here”, or Done.`);
+    savePlan(); return;
+  }
+  list.push({ eid: neid(), id: r.id, title: r.title, sv: +r.servings || 1, slot });
   plan.days = { ...plan.days, [di]: list };
   if (pending) { toast(`Added to ${DAYN[di]}, ${SLOTS[slot].toLowerCase()}`); pending = null; }
   savePlan();
+}
+function startLeftovers(di, mi) {
+  const list = [...(plan.days[di] || [])], x = list[mi]; if (!x) return;
+  if (!x.eid) { list[mi] = { ...x, eid: neid() }; plan.days = { ...plan.days, [di]: list }; F.setDoc(planRef(), { days: plan.days, updated: Date.now() }).catch(() => {}); }
+  const c = list[mi], r = recipes.find(y => y.id === c.id);
+  pending = { prep: true, cookEid: c.eid, rid: c.id, title: r ? r.title : c.title, left: Math.max(1, Math.round(+c.sv || 0) - 1) };
+  drawPlan(); $("#planHint").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 function delMeal(di, mi) { const list = [...(plan.days[di] || [])]; list.splice(mi, 1); plan.days = { ...plan.days, [di]: list }; savePlan(); }
 function setMealSv(di, mi, v) { const list = [...(plan.days[di] || [])]; if (!list[mi]) return; list[mi] = { ...list[mi], sv: v }; plan.days = { ...plan.days, [di]: list }; F.setDoc(planRef(), { days: plan.days, updated: Date.now() }).catch(() => {}); }
 function openPick(di) { pickDay = di; $("#pickTitle").textContent = `${SLOTS[pickSlot]} on ${DAYN[di]}`; $("#pickSearch").value = ""; $("#freeIn").value = ""; drawPick(); $("#pickov").hidden = false; setTimeout(() => $("#freeIn").focus(), 30); }
 $("#freeForm").addEventListener("submit", e => {
   e.preventDefault(); const t = $("#freeIn").value.trim(); if (!t) return;
-  const list = [...(plan.days[pickDay] || [])]; list.push({ id: "", title: t, sv: 0, slot: pickSlot });
+  const list = [...(plan.days[pickDay] || [])]; list.push({ eid: neid(), id: "", title: t, sv: 0, slot: pickSlot });
   plan.days = { ...plan.days, [pickDay]: list }; savePlan(); closePick();
 });
 function closePick() { $("#pickov").hidden = true; }
@@ -548,3 +583,5 @@ function planShop() {
 
 
 let pendingW = false;
+
+addEventListener("recipes:openplan", () => { if (uid) { try { sessionStorage.removeItem("openPlan"); } catch (er) {} openPlan(null); } });
