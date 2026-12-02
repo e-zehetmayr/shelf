@@ -68,15 +68,43 @@ document.addEventListener("click", e => {
   const c = e.target.closest("[data-cid]"); if (c) { openCourse(courseById(c.dataset.cid)); return; }
 });
 
-function todoRow(t) {
-  const c = courseById(t.courseId), d = t.due ? daysTo(t.due) : null;
+const PRIO = { 3: ["High", "#e5484d"], 2: ["Medium", "#f2a33a"], 1: ["Low", "#a1a1aa"] };
+const prioOf = t => +t.prio || 2;
+let todoSort = (() => { try { return localStorage.getItem("todoSort") || "order"; } catch (e) { return "order"; } })();
+function sortTodos(list, mode = todoSort) {
+  const due = t => t.due || "9999-99-99", ord = t => (t.order != null ? +t.order : (t.created || 0) / 1e13);
+  return list.slice().sort(mode === "due" ? (a, b) => due(a).localeCompare(due(b)) || prioOf(b) - prioOf(a)
+    : mode === "prio" ? (a, b) => prioOf(b) - prioOf(a) || due(a).localeCompare(due(b))
+    : (a, b) => ord(a) - ord(b) || (a.created || 0) - (b.created || 0));
+}
+function todoRow(t, i, arr, movable) {
+  const c = courseById(t.courseId), d = t.due ? daysTo(t.due) : null, [pl, pc] = PRIO[prioOf(t)];
   const dueTxt = t.due ? (d < 0 && !t.done ? `<span class="late">${fmtD(t.due)} · overdue</span>` : d === 0 ? "Today" : d === 1 ? "Tomorrow" : fmtD(t.due)) : "";
-  return `<li class="todo${t.done ? " done" : ""}"><label><input type="checkbox" data-tdone="${esc(t.id)}" ${t.done ? "checked" : ""}><span><b>${esc(t.text)}</b><span class="meta">${[c ? `<i class="dot" style="background:${colorOf(c)}"></i>${esc(c.name)}` : "", dueTxt].filter(Boolean).join(" · ")}</span></span></label><button type="button" class="x" data-tdel="${esc(t.id)}" aria-label="Delete">×</button></li>`;
+  const mv = movable ? `<span class="mv"><button type="button" data-tmove="${esc(t.id)}|-1" aria-label="Move up"${i === 0 ? " disabled" : ""}>↑</button><button type="button" data-tmove="${esc(t.id)}|1" aria-label="Move down"${i === arr.length - 1 ? " disabled" : ""}>↓</button></span>` : "";
+  return `<li class="todo${t.done ? " done" : ""}"><input type="checkbox" data-tdone="${esc(t.id)}" ${t.done ? "checked" : ""} aria-label="Done"><button type="button" class="tbody" data-tedit="${esc(t.id)}"><b>${esc(t.text)}</b><span class="meta"><span class="prio" style="--p:${pc}">${pl}</span>${[c ? `<i class="dot" style="background:${colorOf(c)}"></i>${esc(c.name)}` : "", dueTxt].filter(Boolean).map(x => " · " + x).join("")}</span></button>${mv}<button type="button" class="x" data-tdel="${esc(t.id)}" aria-label="Delete">×</button></li>`;
+}
+async function moveTodo(id, dir) {
+  let open = sortTodos(todos.filter(t => !t.done), "order");
+  if (open.some(t => t.order == null)) open.forEach((t, k) => { t.order = k; save("todos", t); });
+  const i = open.findIndex(t => t.id === id), j = i + dir; if (i < 0 || j < 0 || j >= open.length) return;
+  const a = open[i], b = open[j], oa = a.order; a.order = b.order; b.order = oa;
+  save("todos", a); save("todos", b); render();
+}
+function openTodo(t) {
+  if (!t) return;
+  $("uEdit").innerHTML = `<h2>Edit to-do</h2>
+  <label>To-do<input id="te-text" value="${esc(t.text)}" required></label>
+  <div class="row2"><label>Due<input type="date" id="te-due" value="${esc(t.due || "")}"></label><label>Priority<select id="te-prio">${[3, 2, 1].map(p => `<option value="${p}"${prioOf(t) === p ? " selected" : ""}>${PRIO[p][0]}</option>`).join("")}</select></label></div>
+  <label>Course<select id="te-course">${courseOpts(t.courseId || "")}</select></label>
+  <div class="acts"><button type="button" id="te-cancel">Cancel</button><button class="pri" type="submit">Save</button></div>`;
+  $("te-cancel").onclick = () => $("uDlg").close();
+  $("uEdit").onsubmit = e => { e.preventDefault(); const text = $("te-text").value.trim(); if (!text) return; save("todos", { ...t, text, due: $("te-due").value, prio: +$("te-prio").value, courseId: $("te-course").value }); $("uDlg").close(); };
+  $("uDlg").showModal();
 }
 function drawOverview() {
   const s = stats(), ex = upcomingExams().slice(0, 4);
   const t = today();
-  const due = todos.filter(x => !x.done).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999")).slice(0, 5);
+  const due = sortTodos(todos.filter(x => !x.done)).slice(0, 5);
   const di = (new Date().getDay() + 6) % 7;
   const todayPlan = wkOff === 0 ? (plan.days[di] || []) : [];
   const weekMins = Object.values(plan.days).flat().reduce((m, x) => m + (+x.mins || 0), 0), weekDone = Object.values(plan.days).flat().filter(x => x.done).reduce((m, x) => m + (+x.mins || 0), 0);
@@ -94,7 +122,7 @@ function drawOverview() {
   ${todayPlan.length ? `<ul class="sessions">${todayPlan.map((x, i) => sessionRow(x, di, i)).join("")}</ul>` : `<p class="meta">Nothing planned for today. <button type="button" class="linkbtn" data-ugo="plan">Open study plan</button></p>`}
   ${weekMins ? `<p class="meta">This week: ${hm(weekDone)} of ${hm(weekMins)} done</p>` : ""}
   <h2>To-do</h2>
-  ${due.length ? `<ul class="todos">${due.map(todoRow).join("")}</ul>` : `<p class="meta">Nothing open. <button type="button" class="linkbtn" data-ugo="todo">Add a to-do</button></p>`}`;
+  ${due.length ? `<ul class="todos">${due.map((t, i, a) => todoRow(t, i, a, false)).join("")}</ul>` : `<p class="meta">Nothing open. <button type="button" class="linkbtn" data-ugo="todo">Add a to-do</button></p>`}`;
 }
 const PKINDS = { partial: "Partial", homework: "Homework", experiment: "Experiment", project: "Project", other: "Other" };
 /* estimated grade: weighted parts scaled to 30, plus bonus points */
@@ -125,14 +153,16 @@ function drawCourses() {
 $("uMain") && $("uMain").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-cid]")) { e.preventDefault(); openCourse(courseById(e.target.dataset.cid)); } });
 
 function drawTodo() {
-  const open = todos.filter(t => !t.done).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || (a.created || 0) - (b.created || 0));
+  const open = sortTodos(todos.filter(t => !t.done));
   const done = todos.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
-  $("uMain").innerHTML = `<form class="todoadd" id="uTodoForm"><input id="uTodoText" placeholder="New to-do, e.g. Read chapter 3" autocomplete="off" aria-label="New to-do"><input type="date" id="uTodoDue" aria-label="Due date"><select id="uTodoCourse" aria-label="Course">${courseOpts("")}</select><button class="pri" type="submit">Add</button></form>
-  ${open.length ? `<ul class="todos">${open.map(todoRow).join("")}</ul>` : `<p class="empty">All done.</p>`}
-  ${done.length ? `<p><button type="button" class="linkbtn" id="uShowDone">${showDone ? "Hide" : "Show"} done (${done.length})</button></p>${showDone ? `<ul class="todos">${done.map(todoRow).join("")}</ul>` : ""}` : ""}`;
+  const movable = todoSort === "order";
+  $("uMain").innerHTML = `<form class="todoadd" id="uTodoForm"><input id="uTodoText" placeholder="New to-do, e.g. Read chapter 3" autocomplete="off" aria-label="New to-do"><input type="date" id="uTodoDue" aria-label="Due date"><select id="uTodoPrio" aria-label="Priority">${[3, 2, 1].map(p => `<option value="${p}"${p === 2 ? " selected" : ""}>${PRIO[p][0]}</option>`).join("")}</select><select id="uTodoCourse" aria-label="Course">${courseOpts("")}</select><button class="pri" type="submit">Add</button></form>
+  ${open.length ? `<div class="sortrow"><span class="meta">Sort</span>${[["order", "My order"], ["due", "Due date"], ["prio", "Priority"]].map(([k, l]) => `<button type="button" class="chip" data-tsort="${k}" aria-pressed="${todoSort === k}">${l}</button>`).join("")}</div><ul class="todos">${open.map((t, i, a) => todoRow(t, i, a, movable)).join("")}</ul>${movable ? `<p class="meta" style="font-size:12.5px">Use ↑ ↓ to put them in your order. Tap a to-do to change it.</p>` : ""}` : `<p class="empty">All done.</p>`}
+  ${done.length ? `<p><button type="button" class="linkbtn" id="uShowDone">${showDone ? "Hide" : "Show"} done (${done.length})</button></p>${showDone ? `<ul class="todos">${done.map((t, i, a) => todoRow(t, i, a, false)).join("")}</ul>` : ""}` : ""}`;
   $("uTodoForm").onsubmit = e => {
     e.preventDefault(); const text = $("uTodoText").value.trim(); if (!text) return;
-    save("todos", { id: newId("t"), text, due: $("uTodoDue").value, courseId: $("uTodoCourse").value, done: false, created: Date.now() });
+    const maxO = Math.max(-1, ...todos.filter(t => !t.done && t.order != null).map(t => +t.order));
+    save("todos", { id: newId("t"), text, due: $("uTodoDue").value, prio: +$("uTodoPrio").value, courseId: $("uTodoCourse").value, done: false, created: Date.now(), order: maxO + 1 });
     $("uTodoText").value = ""; $("uTodoText").focus();
   };
   if ($("uShowDone")) $("uShowDone").onclick = () => { showDone = !showDone; drawTodo(); };
@@ -254,3 +284,10 @@ function openCourse(c, keep) {
 }
 
 render();
+
+document.addEventListener("click", e => {
+  if (!$("uniApp") || $("uniApp").hidden) return;
+  const m = e.target.closest("[data-tmove]"); if (m) { const [id, d] = m.dataset.tmove.split("|"); moveTodo(id, +d); return; }
+  const so = e.target.closest("[data-tsort]"); if (so) { todoSort = so.dataset.tsort; try { localStorage.setItem("todoSort", todoSort); } catch (er) {} render(); return; }
+  const ed = e.target.closest("[data-tedit]"); if (ed) openTodo(todos.find(t => t.id === ed.dataset.tedit));
+});

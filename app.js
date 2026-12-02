@@ -704,10 +704,12 @@ function drawHome() {
   $("hDate").textContent = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const today = hIso(now);
   // to-dos
-  const open = hTodos.filter(t => !t.done).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || (a.created || 0) - (b.created || 0));
+  const mode = (() => { try { return localStorage.getItem("todoSort") || "order"; } catch (er) { return "order"; } })(), pr = t => +t.prio || 2, du = t => t.due || "9999-99-99", od = t => (t.order != null ? +t.order : (t.created || 0) / 1e13);
+  const open = hTodos.filter(t => !t.done).sort(mode === "due" ? (a, b) => du(a).localeCompare(du(b)) || pr(b) - pr(a) : mode === "prio" ? (a, b) => pr(b) - pr(a) || du(a).localeCompare(du(b)) : (a, b) => od(a) - od(b) || (a.created || 0) - (b.created || 0));
+  const PCOL = { 3: "#e5484d", 2: "#f2a33a", 1: "#a1a1aa" };
   const cname = id => { const c = hCourses.find(x => x.id === id); return c ? c.name : ""; };
   const dueTxt = d => { if (!d) return ""; const n = Math.round((new Date(d + "T12:00") - new Date(today + "T12:00")) / 864e5); return n < 0 ? `<span class="late">overdue</span>` : n === 0 ? "today" : n === 1 ? "tomorrow" : new Date(d + "T12:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); };
-  const todoCard = `<section class="hcard"><div class="hhead"><h2>To-do</h2><a href="#uni" class="linkbtn">All</a></div>${open.length ? `<ul class="htodos">${open.slice(0, 7).map(t => `<li><label><input type="checkbox" data-htodo="${esc(t.id)}"><span><b>${esc(t.text)}</b><span class="meta">${[esc(cname(t.courseId)), dueTxt(t.due)].filter(Boolean).join(" · ")}</span></span></label></li>`).join("")}</ul>${open.length > 7 ? `<p class="meta">+ ${open.length - 7} more</p>` : ""}` : `<p class="meta">Nothing open.</p>`}</section>`;
+  const todoCard = `<section class="hcard"><div class="hhead"><h2>To-do</h2><a href="#uni" class="linkbtn">All</a></div>${open.length ? `<ul class="htodos">${open.slice(0, 7).map(t => `<li><label><input type="checkbox" data-htodo="${esc(t.id)}"><span><b><i class="pdot" style="background:${PCOL[pr(t)]}" title="Priority"></i>${esc(t.text)}</b><span class="meta">${[esc(cname(t.courseId)), dueTxt(t.due)].filter(Boolean).join(" · ")}</span></span></label></li>`).join("")}</ul>${open.length > 7 ? `<p class="meta">+ ${open.length - 7} more</p>` : ""}` : `<p class="meta">Nothing open.</p>`}</section>`;
   // reading
   const books = items.filter(x => x.type === "book" && x.status === "progress" && !/^paused$/i.test(x.progress || "")).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const bookRow = x => { const t = TYPES.book, cv = safeImg(x.cover), p = +x.page || 0, tot = parseInt(x.length) || 0, pct = tot && p ? Math.min(100, Math.round(p / tot * 100)) : 0;
@@ -720,8 +722,9 @@ function drawHome() {
   const m = homeMonday(), DN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], SL = [["breakfast", "Breakfast"], ["lunch", "Lunch"], ["dinner", "Dinner"]];
   const tdi = (now.getDay() + 6) % 7;
   const dayHtml = k => { const g = tdi + k, src = g < 7 ? hPlan : hPlanNext, di = g % 7; const list = src.days[di] || []; const d = new Date(m); d.setDate(m.getDate() + g);
-    const lines = SL.map(([k, l]) => { const ms = list.filter(x => (x.slot || "dinner") === k); return `<div class="hslot"><span>${l}</span><b>${ms.length ? ms.map(x => esc(x.title) + (x.prepOf ? ` <small>prep</small>` : "")).join(", ") : `<em>–</em>`}</b></div>`; }).join("");
-    return `<div class="hday${k === 0 ? " today" : ""}"><div class="hdayname">${k === 0 ? "Today" : k === 1 ? "Tomorrow" : DN[di]} <span>${d.getDate()}.${d.getMonth() + 1}.</span></div>${lines}</div>`; };
+    const lines = SL.map(([k, l]) => { const ms = list.filter(x => (x.slot || "dinner") === k); return `<div class="hslot"><span>${l}</span><b>${ms.length ? ms.map(x => esc(x.title) + (x.prepOf || x.tag === "prep" ? ` <small>prep</small>` : x.tag === "out" ? ` <small class="out">out</small>` : "")).join(", ") : `<em>–</em>`}</b></div>`; }).join("");
+    const np = list.reduce((s, x) => s + (+x.np || 0), 0), nf = list.reduce((s, x) => s + (+x.nf || 0), 0), any = list.some(x => x.np != null || x.nf != null);
+    return `<div class="hday${k === 0 ? " today" : ""}"><div class="hdayname">${k === 0 ? "Today" : k === 1 ? "Tomorrow" : DN[di]} <span>${d.getDate()}.${d.getMonth() + 1}.</span></div>${lines}${any ? `<div class="hnut">~${np} g protein · ~${nf} g fibre</div>` : ""}</div>`; };
   const anyMeals = [hPlan, hPlanNext].some(pl => Object.values(pl.days).some(l => (l || []).length));
   const mealCard = `<section class="hcard wide"><div class="hhead"><h2>Meals, next 7 days</h2><button type="button" class="linkbtn" data-hplan>Week plan</button></div>${anyMeals ? `<div class="hdays">${[0, 1, 2, 3, 4, 5, 6].map(dayHtml).join("")}</div>` : `<p class="meta">Nothing planned this week. <button type="button" class="linkbtn" data-hplan>Plan meals</button></p>`}</section>`;
   $("hMain").innerHTML = `<div class="hgrid">${todoCard}${readCard}${serCard}${mealCard}</div>`;

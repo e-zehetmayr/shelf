@@ -129,6 +129,7 @@
     <label class="f">Ingredients <small>(one per line, quantity first so it scales)</small><textarea name="ingredients" rows="7" placeholder="200 g flour&#10;3 eggs&#10;250 ml milk"></textarea></label>
     <label class="f">Method <small>(one step per line)</small><textarea name="steps" rows="7"></textarea></label>
     <label class="f">Notes<textarea name="notes" rows="3" placeholder="Tips, swaps, party amounts, what to change next time"></textarea></label>
+    <div class="row3 nutrow"><label class="f">Protein per serving <small>(g)</small><input name="prot" type="number" min="0" step="1" inputmode="numeric"></label><label class="f">Fibre per serving <small>(g)</small><input name="fib" type="number" min="0" step="1" inputmode="numeric"></label><p class="meta" id="nutAuto" style="align-self:center;margin:0 0 14px;font-size:12.5px"></p></div>
     <label class="check"><input type="checkbox" name="totry"> I haven't tried this one yet</label>
     <label class="f">Source <small>(link or where it's from)</small><input name="source"></label>
     <div class="photo" id="photoRow">
@@ -153,6 +154,7 @@
     <div class="shead"><h2>Week plan</h2><button type="button" class="btn ghost" data-planclose>Close</button></div>
     <div class="wknav"><button type="button" class="btn ghost" data-wk="-1" aria-label="Previous week">‹</button><b id="wkLabel"></b><button type="button" class="btn ghost" data-wk="1" aria-label="Next week">›</button></div>
     <p class="status" id="planHint"></p>
+    <div id="nutWeek" class="nutweek"></div>
     <div id="planDays"></div>
     <div class="foot"><button type="button" class="btn ghost" data-wk="0">This week</button><button type="button" class="btn primary" data-planshop>Shopping list for this week</button></div>
   </div>
@@ -160,7 +162,9 @@
 <div class="ov" id="pickov" hidden>
   <div class="sheet">
     <div class="shead"><h2 id="pickTitle">Add to Monday</h2><button type="button" class="btn ghost" data-pickclose>Close</button></div>
-    <form class="freemeal" id="freeForm"><label class="f" style="margin:0">Without a recipe<input id="freeIn" autocomplete="off" placeholder="e.g. Pasta with pesto, toast, eating out"></label><button type="submit" class="btn primary">Add</button></form>
+    <form class="freemeal" id="freeForm"><label class="f" style="margin:0">Without a recipe<input id="freeIn" autocomplete="off" placeholder="e.g. Pasta with pesto, toast"></label><button type="submit" class="btn primary">Add</button>
+      <div class="freeopts"><button type="button" class="chip" data-ftag="prep" aria-pressed="false">Meal prep</button><button type="button" class="chip" data-ftag="out" aria-pressed="false">Dining out</button>
+      <input id="freeP" type="number" min="0" step="1" inputmode="numeric" placeholder="Protein g" aria-label="Protein in grams (optional)"><input id="freeF" type="number" min="0" step="1" inputmode="numeric" placeholder="Fibre g" aria-label="Fibre in grams (optional)"></div></form>
     <p class="meta" style="margin:14px 0 6px">Or pick one of your recipes:</p>
     <label class="f">Search<input id="pickSearch" type="search" autocomplete="off" placeholder="Recipe name, ingredient or tag"></label>
     <div id="pickList"></div>
